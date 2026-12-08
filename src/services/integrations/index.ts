@@ -1,7 +1,13 @@
 import useSWR, { type SWRConfiguration } from 'swr'
 import api from '@/services/api'
 import { tryParseDate } from '@/utils/parse'
-import type { ApiKey, CreateApiKeyInput, CreatedApiKey, UpdateApiKeyInput } from '@/@types/integrations/ApiKey'
+import type {
+    ApiKey,
+    CreateApiKeyInput,
+    CreatedApiKey,
+    CreatePersonalApiKeyInput,
+    UpdateApiKeyInput,
+} from '@/@types/integrations/ApiKey'
 
 const ensureApiKey = (key: ApiKey): ApiKey => ({
     ...key,
@@ -34,3 +40,21 @@ export const apiUpdateApiKey = async (keyId: string, input: UpdateApiKeyInput) =
 /** The key itself, to copy again (recorded in the audit log) */
 export const apiRevealApiKey = (keyId: string) =>
     api.fetchJson<{ secret: string }>({ method: 'post', url: `${apiKeysUrl}/${keyId}/reveal` })
+
+// ── Personal API keys (My profile → Claude Code keys) ──
+
+export const myApiKeysUrl = '/me/api-keys'
+
+export const apiGetMyApiKeys = async () =>
+    (await api.fetchJson<ApiKey[]>({ method: 'get', url: myApiKeysUrl })).map(ensureApiKey)
+
+export const useSWRMyApiKeys = (config?: SWRConfiguration<ApiKey[]>) => useSWR(myApiKeysUrl, apiGetMyApiKeys, config)
+
+/** The result holds the key itself — show it once, never store it in the browser */
+export const apiCreateMyApiKey = async (input: CreatePersonalApiKeyInput) => {
+    const created = await api.fetchJson<CreatedApiKey>({ method: 'post', url: myApiKeysUrl, data: input })
+    return { ...created, apiKey: ensureApiKey(created.apiKey) }
+}
+
+export const apiRevokeMyApiKey = async (keyId: string) =>
+    ensureApiKey(await api.fetchJson<ApiKey>({ method: 'delete', url: `${myApiKeysUrl}/${keyId}` }))

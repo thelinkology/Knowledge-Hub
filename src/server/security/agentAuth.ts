@@ -5,6 +5,7 @@ import { unwrapMaybe } from '@/server/data/supabase/errors'
 import { hashApiKey } from '@/server/actions/integrations'
 import { enforceRateLimit } from '@/server/security/rateLimit'
 import { UnauthorizedError } from '@/@types/errors'
+import { hasPermission, rolePermissions } from '@/@types/auth/Roles'
 import { readApiKey } from '@/utils/apiKeys'
 import type { AgentContext } from '@/@types/integrations/AgentApi'
 
@@ -25,13 +26,22 @@ export async function authenticateAgent(req: NextRequest): Promise<AgentContext>
     const key = unwrapMaybe(
         await supabaseAdmin()
             .from('api_keys')
-            .select('id, all_clients, last_used_at, api_key_clients(client_id)')
+            .select(
+                'id, all_clients, last_used_at, owner_id, api_key_clients(client_id), owner:profiles!api_keys_owner_id_fkey(id, email, display_name, role)',
+            )
             .eq('key_hash', hashApiKey(secret))
             .is('revoked_at', null)
             .maybeSingle(),
         'check the API key',
     )
     if (!key) throw invalidKey()
+    // A personal key works only while its owner may still change client workspaces
+    if (key.owner_id && (!key.owner || !hasPermission(key.owner.role, 'clients.manage'))) {
+        throw new UnauthorizedError(
+            'This personal key’s owner can no longer edit client workspaces, so the key doesn’t work.',
+            'KEY_OWNER_NOT_EDITOR',
+        )
+    }
 
     await enforceRateLimit('agentPerKey', key.id)
 
@@ -48,5 +58,16 @@ export async function authenticateAgent(req: NextRequest): Promise<AgentContext>
     return {
         keyId: key.id,
         clientIds: key.all_clients ? null : key.api_key_clients.map((link) => link.client_id),
+        owner: key.owner
+            ? {
+                  id: key.owner.id,
+                  email: key.owner.email,
+                  name: key.owner.display_name,
+                  role: key.owner.role,
+                  permissions: [...rolePermissions[key.owner.role]],
+                  clientIds: null,
+                  apiKeyId: key.id,
+              }
+            : null,
     }
 }

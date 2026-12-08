@@ -38,6 +38,26 @@ const KNOWN_ERRORS: Record<string, () => AppError> = {
             'Sub-articles can only be nested 5 levels deep. Pick a parent higher up in the table of contents.',
             'ARTICLE_TOO_DEEP',
         ),
+    // Client workspace (migration 20261208000100)
+    INSTRUCTIONS_CHANGED: () =>
+        new ConflictError(
+            'Someone else saved these instructions while you were editing. Copy your changes, reload, and apply them again.',
+            'INSTRUCTIONS_CHANGED',
+        ),
+    BUILD_NOT_FOUND: () => new NotFoundError('That build doesn’t exist any more. Reload the page.', 'BUILD_NOT_FOUND'),
+    BUILD_FROZEN: () =>
+        new ConflictError(
+            'That build is delivered (or superseded), so its files can’t change. Start the next build for changes.',
+            'BUILD_FROZEN',
+        ),
+    DECISION_NOT_FOUND: () =>
+        new NotFoundError('That decision doesn’t exist any more. Reload the page.', 'DECISION_NOT_FOUND'),
+    DECISION_CHANGED: () =>
+        new ConflictError(
+            'Someone else changed this decision while you were editing. Reload it and apply your change again.',
+            'DECISION_CHANGED',
+        ),
+    CLIENT_NOT_FOUND: () => new NotFoundError('That client doesn’t exist.', 'CLIENT_NOT_FOUND'),
 }
 
 export function toAppError(error: PostgrestError | Error, context: string): AppError {

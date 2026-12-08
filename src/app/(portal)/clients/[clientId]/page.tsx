@@ -13,7 +13,7 @@ interface ClientPageProps {
     params: Promise<{ clientId: string }>
 }
 
-/** One client; `?tab=` (overview | knowledge | library | intakes | brds) selects the tab */
+/** One client; `?tab=` (overview | knowledge | library | intakes | brds | instructions | files | decisions) selects the tab */
 export default async function ClientPage({ params }: ClientPageProps) {
     const user = await requirePagePermission('clients.read')
     const { clientId } = await params

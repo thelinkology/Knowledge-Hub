@@ -1,6 +1,7 @@
 import 'server-only'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { check, unwrap, unwrapMaybe } from '@/server/data/supabase/errors'
+import { removeClientFiles } from '@/server/data/supabase/storage'
 import { recordAudit } from '@/server/actions/audit'
 import { knownProductIds } from '@/server/actions/products'
 import { DataError, NotFoundError } from '@/@types/errors'
@@ -182,10 +183,22 @@ export async function updateClient(user: SessionUser, clientId: string, input: C
     return getClient(clientId)
 }
 
-/** Deletes the client and everything that belongs only to them (their articles, assets, intakes, BRDs) */
+/**
+ * Deletes the client and everything that belongs only to them (their articles, assets, intakes, BRDs, and
+ * their folder: builds, files with every version, decision log, instructions)
+ */
 export async function deleteClient(user: SessionUser, clientId: string) {
     const existing = await findClient(clientId)
     if (!existing) throw new NotFoundError('That client doesn’t exist.', 'CLIENT_NOT_FOUND')
+    const stored = unwrap(
+        await supabaseAdmin()
+            .from('client_file_versions')
+            .select('storage_path, file:client_files!client_file_versions_file_id_fkey!inner(client_id)')
+            .eq('file.client_id', clientId)
+            .limit(100000),
+        'load the client’s files',
+    )
     check(await supabaseAdmin().from('clients').delete().eq('id', clientId), 'delete the client')
+    await removeClientFiles([...new Set(stored.map((row) => row.storage_path))])
     await recordAudit(user.id, 'client.deleted', 'client', clientId, { name: existing.name })
 }

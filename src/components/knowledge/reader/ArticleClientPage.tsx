@@ -52,7 +52,7 @@ export default function ArticleClientPage({ articleId }: ArticleClientPageProps)
                 <Button size="sm" variant="plain" icon={<PrintIcon />} onClick={() => window.print()}>
                     Print or save as PDF
                 </Button>
-                {can('knowledge.manage') && (
+                {can('knowledge.manage') && (!view.collection?.locked || can('settings.manage')) && (
                     <LinkButton size="sm" href={getArticleEditPath(articleId)} icon={<EditIcon />}>
                         Edit
                     </LinkButton>

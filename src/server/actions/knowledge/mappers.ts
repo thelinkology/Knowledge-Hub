@@ -66,7 +66,7 @@ export const mapArticle = (row: ArticleRow): Article => ({
 })
 
 export const COLLECTION_SELECT =
-    'id, title, summary, status, client_id, product_id, position, updated_at, client:clients(name), articles(count)'
+    'id, title, summary, status, client_id, product_id, position, updated_at, locked, source, client:clients(name), articles(count)'
 
 export interface CollectionRow {
     id: string
@@ -77,6 +77,8 @@ export interface CollectionRow {
     product_id: string | null
     position: number
     updated_at: string
+    locked: boolean
+    source: string | null
     client: { name: string } | null
     articles: { count: number }[]
 }
@@ -92,4 +94,6 @@ export const mapCollection = (row: CollectionRow): KnowledgeCollection => ({
     position: row.position,
     articleCount: row.articles?.[0]?.count ?? 0,
     updatedAt: new Date(row.updated_at),
+    locked: row.locked,
+    source: row.source,
 })

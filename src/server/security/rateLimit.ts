@@ -33,6 +33,8 @@ export const LIMITS = {
     /** Copilot Studio and other agents, per API key */
     agentPerKey: { max: 300, windowSeconds: 60 },
     generateBrdsPerUser: { max: 30, windowSeconds: 3600 },
+    /** Files uploaded to client folders (each file is one prepared upload) */
+    clientFileUploadPerUser: { max: 300, windowSeconds: 3600 },
 } satisfies Record<string, Limit>
 
 const hash = (value: string) => createHash('sha256').update(value).digest('base64url').slice(0, 22)

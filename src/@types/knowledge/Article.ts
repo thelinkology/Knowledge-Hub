@@ -62,7 +62,8 @@ export interface ArticleTreeEntry {
  */
 export interface ArticleView {
     article: Article
-    collection: { id: string; title: string; articles: ArticleTreeEntry[] } | null
+    /** `locked`: an imported knowledge base, changed by administrators only */
+    collection: { id: string; title: string; locked: boolean; articles: ArticleTreeEntry[] } | null
 }
 
 export interface ArticleRevision {

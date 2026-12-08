@@ -28,7 +28,7 @@ import {
 } from '@/utils/articleTree'
 import { getArticlePath, getAssetPath } from '@/configs/app.config'
 import { clientScopeFilter, inClientScope, searchClientIds, type ClientScope } from '@/utils/clientScope'
-import { ConflictError, DataError, NotFoundError } from '@/@types/errors'
+import { ConflictError, DataError, ForbiddenError, NotFoundError } from '@/@types/errors'
 import { hasPermission } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 import type { PublishStatus } from '@/@types/shared/PublishStatusOptions'
@@ -57,6 +57,24 @@ export const canEdit = (user: SessionUser) => hasPermission(user.role, 'knowledg
 
 const notFound = () => new NotFoundError('That article doesn’t exist (or isn’t published yet).', 'ARTICLE_NOT_FOUND')
 const collectionNotFound = () => new NotFoundError('That collection doesn’t exist.', 'COLLECTION_NOT_FOUND')
+
+/**
+ * Only administrators change a locked collection (an imported knowledge base, migration
+ * 20261208000300) or the articles in it: its files are the source, imported again after a change.
+ */
+async function assertUnlocked(user: SessionUser, collectionId: string | null) {
+    if (!collectionId || hasPermission(user.role, 'settings.manage')) return
+    const row = unwrapMaybe(
+        await supabaseAdmin().from('collections').select('locked').eq('id', collectionId).maybeSingle(),
+        'find the collection',
+    )
+    if (row?.locked) {
+        throw new ForbiddenError(
+            'This is an imported knowledge base, so only administrators change it. Change its files and import them again.',
+            'COLLECTION_LOCKED',
+        )
+    }
+}
 
 // ── Collections ───────────────────────────────────────────────────────────────────────────────────
 
@@ -188,6 +206,7 @@ export async function updateCollection(
     input: CollectionInput,
 ): Promise<KnowledgeCollection> {
     if (!(await findCollection(collectionId))) throw collectionNotFound()
+    await assertUnlocked(user, collectionId)
     check(
         await supabaseAdmin()
             .from('collections')
@@ -202,6 +221,7 @@ export async function updateCollection(
 export async function deleteCollection(user: SessionUser, collectionId: string) {
     const existing = await findCollection(collectionId)
     if (!existing) throw collectionNotFound()
+    await assertUnlocked(user, collectionId)
     // The articles' collection becomes null (foreign key), which also makes them top-level (trigger)
     check(await supabaseAdmin().from('collections').delete().eq('id', collectionId), 'delete the collection')
     await recordAudit(user.id, 'collection.deleted', 'collection', collectionId, { title: existing.title })
@@ -213,8 +233,9 @@ export async function deleteCollection(user: SessionUser, collectionId: string) 
  * The complete result is validated (no cycles, at most MAX_ARTICLE_DEPTH levels) before anything is
  * written, and rows are updated top-down so the database trigger never sees a half-moved tree.
  */
-export async function arrangeCollection(collectionId: string, items: Placement[]) {
+export async function arrangeCollection(user: SessionUser, collectionId: string, items: Placement[]) {
     if (!(await findCollection(collectionId))) throw collectionNotFound()
+    await assertUnlocked(user, collectionId)
     const rows = unwrap(
         await supabaseAdmin().from('articles').select('id, parent_id, position').eq('collection_id', collectionId),
         'load the articles',
@@ -309,7 +330,12 @@ export async function getArticleView(user: SessionUser, articleId: string): Prom
     return {
         article,
         collection: collection
-            ? { id: collection.id, title: collection.title, articles: articles.map(toTreeEntry) }
+            ? {
+                  id: collection.id,
+                  title: collection.title,
+                  locked: collection.locked,
+                  articles: articles.map(toTreeEntry),
+              }
             : null,
     }
 }
@@ -410,6 +436,7 @@ async function checkPlacement(input: {
 
 export async function createArticle(user: SessionUser, input: NewArticleInput): Promise<Article> {
     await checkPlacement(input)
+    await assertUnlocked(user, input.collectionId)
     await checkParent({ articleId: null, collectionId: input.collectionId, parentId: input.parentId })
     const db = supabaseAdmin()
     const inserted = unwrap(
@@ -453,6 +480,8 @@ export async function saveArticle(user: SessionUser, articleId: string, input: S
     const existing = await loadArticle(articleId)
     if (!existing) throw notFound()
     await checkPlacement(input)
+    await assertUnlocked(user, existing.collectionId)
+    if (input.collectionId !== existing.collectionId) await assertUnlocked(user, input.collectionId)
     if (existing.status === 'published') {
         const issues = getPublishIssues(input)
         if (issues.length) {
@@ -509,6 +538,7 @@ export async function saveArticle(user: SessionUser, articleId: string, input: S
 export async function setArticleStatus(user: SessionUser, articleId: string, status: PublishStatus) {
     const article = await loadArticle(articleId)
     if (!article) throw notFound()
+    await assertUnlocked(user, article.collectionId)
     if (status === 'published') {
         const issues = getPublishIssues(article)
         if (issues.length) throw new ConflictError(`Can’t publish yet: ${issues[0].message}`, 'NOT_READY')
@@ -531,6 +561,7 @@ export async function setArticleStatus(user: SessionUser, articleId: string, sta
 export async function deleteArticle(user: SessionUser, articleId: string) {
     const article = await loadArticle(articleId)
     if (!article) throw notFound()
+    await assertUnlocked(user, article.collectionId)
     check(await supabaseAdmin().from('articles').delete().eq('id', articleId), 'delete the article')
     await recordAudit(user.id, 'article.deleted', 'article', articleId, { title: article.title })
 }

@@ -1,5 +1,6 @@
 import {
     adminAuditPath,
+    adminInstructionsPath,
     adminIntakePath,
     adminIntegrationsPath,
     adminProductsPath,
@@ -65,6 +66,14 @@ const navigationConfig: NavigationTree[] = [
         item('users', adminUsersPath, 'Users & roles', 'users', ['users.manage'], 'Users'),
         item('products', adminProductsPath, 'Products', 'products', ['settings.manage']),
         item('admin-intake', adminIntakePath, 'Intake & rules', 'rules', ['settings.manage'], 'Rules'),
+        item(
+            'agent-instructions',
+            adminInstructionsPath,
+            'Agent instructions',
+            'agent',
+            ['settings.manage'],
+            'Instructions',
+        ),
         item(
             'integrations',
             adminIntegrationsPath,

@@ -2,6 +2,7 @@ import 'server-only'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { unwrap } from '@/server/data/supabase/errors'
 import type { Json } from '@/@types/supabase/database.types'
+import type { SessionUser } from '@/@types/auth/SessionUser'
 import type { AuditEvent, AuditQuery } from '@/@types/audit/AuditEvent'
 import type { Collection } from '@/@types/common'
 import { AUDIT_PAGE_SIZE } from '@/constants/app.constant'
@@ -9,17 +10,22 @@ import { AUDIT_PAGE_SIZE } from '@/constants/app.constant'
 /**
  * Records who did what. Used for changes that matter for fairness and trust: roles, grades,
  * progression rules, manual XP, publishing. (XP awards themselves are audited by the XP ledger.)
+ * Pass the user (rather than their id) where an action can also come through a personal API key: the
+ * key is then recorded in `details.apiKeyId`.
  */
 export async function recordAudit(
-    actorId: string | null,
+    actor: string | Pick<SessionUser, 'id' | 'apiKeyId'> | null,
     action: string,
     entityType: string,
     entityId: string | null,
     details: Record<string, unknown> = {},
 ) {
+    const actorId = typeof actor === 'string' || actor === null ? actor : actor.id
+    const apiKeyId = typeof actor === 'object' && actor?.apiKeyId ? actor.apiKeyId : null
+    const recorded = apiKeyId ? { ...details, apiKeyId } : details
     const { error } = await supabaseAdmin()
         .from('audit_events')
-        .insert({ actor_id: actorId, action, entity_type: entityType, entity_id: entityId, details: details as Json })
+        .insert({ actor_id: actorId, action, entity_type: entityType, entity_id: entityId, details: recorded as Json })
     // Auditing must not break the action it describes, but a failure is worth knowing about
     if (error) console.error('[audit] Failed to record', action, error)
 }

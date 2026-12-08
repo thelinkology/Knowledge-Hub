@@ -12,4 +12,9 @@ export interface SessionUser {
      * (editors and administrators); viewers: the clients an administrator assigned them to.
      */
     clientIds: string[] | null
+    /**
+     * Set when the person is acting through one of their personal API keys (Claude Code) rather than the
+     * web UI: what they do is audited under their name, with this key id.
+     */
+    apiKeyId?: string
 }

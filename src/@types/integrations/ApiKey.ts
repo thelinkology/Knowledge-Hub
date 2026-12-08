@@ -10,8 +10,12 @@ export interface ApiKey {
     allClients: boolean
     /** Otherwise: shared knowledge plus these clients' knowledge (none = shared knowledge only) */
     clients: { id: string; name: string }[]
-    /** False for keys made before keys could be shown again (and for revoked keys) */
+    /** False for keys made before keys could be shown again, for revoked keys and for personal keys */
     canReveal: boolean
+    /** A consultant's own key (Claude Code): acts as them on client workspaces; can only be revoked */
+    personal: boolean
+    /** Who a personal key acts as */
+    ownerName: string | null
     createdByName: string | null
     createdAt: Date
     lastUsedAt: Date | null
@@ -40,3 +44,12 @@ export type CreateApiKeyInput = z.infer<typeof CreateApiKeySchema>
 /** PATCH /api/admin/api-keys/[keyId] — rename it or change what it may read */
 export const UpdateApiKeySchema = CreateApiKeySchema
 export type UpdateApiKeyInput = z.infer<typeof UpdateApiKeySchema>
+
+/** Active personal keys one person may have */
+export const MAX_PERSONAL_API_KEYS = 5
+
+/** POST /api/me/api-keys — a personal key (it always reads every client, like its owner) */
+export const CreatePersonalApiKeySchema = z.object({
+    name: z.string().trim().min(2, 'Name the key, e.g. “Claude Code – work laptop”').max(80),
+})
+export type CreatePersonalApiKeyInput = z.infer<typeof CreatePersonalApiKeySchema>

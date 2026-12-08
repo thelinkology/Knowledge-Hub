@@ -35,7 +35,8 @@ export const getAssetEditPath = (assetId: string) => `${libraryPath}/${assetId}/
 
 // Clients
 export const clientsPath = '/clients'
-export type ClientTab = 'overview' | 'knowledge' | 'library' | 'intakes' | 'brds'
+export type ClientTab =
+    'overview' | 'knowledge' | 'library' | 'intakes' | 'brds' | 'instructions' | 'files' | 'decisions'
 export const getClientPath = (clientId: string, tab?: ClientTab) =>
     tab && tab !== 'overview' ? `${clientsPath}/${clientId}?tab=${tab}` : `${clientsPath}/${clientId}`
 
@@ -51,6 +52,7 @@ export const adminUsersPath = '/admin/users'
 export const adminProductsPath = '/admin/products'
 export const adminIntakePath = '/admin/intake'
 export const adminIntegrationsPath = '/admin/integrations'
+export const adminInstructionsPath = '/admin/instructions'
 export const adminAuditPath = '/admin/audit'
 export const rolesPath = adminUsersPath
 

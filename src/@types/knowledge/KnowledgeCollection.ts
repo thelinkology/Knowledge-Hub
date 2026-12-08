@@ -13,6 +13,10 @@ export interface KnowledgeCollection {
     position: number
     articleCount: number
     updatedAt: Date
+    /** An imported knowledge base: only administrators change it (its files are the source) */
+    locked: boolean
+    /** The product code it was imported for, or null for a collection made in the hub */
+    source: string | null
 }
 
 /** POST /api/collections, PUT /api/collections/[collectionId] */

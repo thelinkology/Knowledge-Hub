@@ -46,9 +46,11 @@ Page, component, API route, server action, store, SQL migration, agent endpoint,
 
 ### Step 2 — Search the codebase, in this order
 1. `src/components/ui/` — Ecme design-system primitives (Button, Card, Table, Tabs, Form, Select, Dialog, Segment…)
-2. `src/components/shared/` — app composites (ConfirmDialog, EmptyState, ErrorState, Loading, PageHeader, StatTile,
-   MarkdownContent, PublishChecklist, KnowledgeTags, **editor/MarkdownBodyEditor**)
-3. `src/components/<feature>/` — `knowledge/`, `library/`, `clients/`, `intakes/`, `brds/`, `admin/`, `home/`
+2. `src/components/shared/` — app composites (ConfirmDialog, EmptyState, ErrorState, Loading, PageSkeleton, PageHeader,
+   StatTile, HeroBackdrop, MarkdownContent, DocumentOutline, PublishChecklist, KnowledgeTags, ClientsPicker, UserAvatar,
+   ProductLogo, MilestonesEditor, VersionHistoryDialog, **editor/MarkdownBodyEditor**)
+3. `src/components/<feature>/` — `knowledge/`, `library/`, `clients/` (+ `workspace/`), `instructions/`, `intakes/`, `brds/`, `admin/`, `home/`,
+   `profile/`, `welcome/`; app shell in `template/`
 4. `src/services/<entity>/` — browser API functions + SWR hooks
 5. `src/stores/` — Zustand stores (`AppStores.ts` and per-feature `*Stores.ts`, `createResourceStore.ts`)
 6. `src/@types/<entity>/` — interfaces, zod schemas, option maps
@@ -109,8 +111,13 @@ Roles: `viewer`, `editor`, `admin` (`profiles.role`, set only by admins; new acc
 6. **Agents (Copilot Studio) only read published content** through `/api/v1/*` with an API key
    (`Authorization: Bearer kh_…` or `x-api-key`). Only the key's SHA-256 is stored; keys can be scoped to a client
    and revoked; every request is rate-limited per key. Agent responses contain Markdown, never raw HTML.
+   **Personal keys** (`api_keys.owner_id`, made on My profile by editors for Claude Code) are the one exception:
+   they act as their owner — drafts readable, client workspace endpoints (`/api/v1/clients/[client]/*`,
+   `agentWorkspaceHandler`) usable — through the same actions as the web UI, audited with `apiKeyId`. They are
+   shown once, never revealable, and stop working when the owner loses `clients.manage`.
 7. **Roles never come from user input** (account metadata is ignored by `handle_new_user`).
 8. **Audit** consequential changes with `recordAudit()` (roles, invites, publishing, deletions, BRD generation, keys).
+   In actions a personal key can reach, pass the `SessionUser` (not `user.id`) so the key is recorded.
 9. **Uploads** never pass through our functions (Vercel's 4.5 MB body limit): the server issues a one-time signed
    upload URL for a path it chooses, then reads the stored bytes back and checks them (`checkImageUpload`)
    before keeping the file. Images are served via `/api/media/[id]` (signed in → short-lived signed URL).
@@ -131,20 +138,23 @@ src/
 ├── app/
 │   ├── layout.tsx     → html/body, fonts, theme cookie, ThemeProvider, SWRAppConfig
 │   ├── (auth)/        → login, password reset (public); welcome/ → public home page for signed-out visitors
-│   ├── (portal)/      → app shell (PostLoginLayout); page.tsx files are server components
+│   ├── (portal)/      → app shell (PostLoginLayout); page.tsx files are server components; loading.tsx → PageSkeleton
 │   ├── api/<route>/route.ts → validate (zod) → server action → response
 │   ├── api/v1/        → the agent API (API-key auth, published content only)
 │   └── auth/confirm/  → email links land here (a button; verify/ POST signs in, scanner-safe)
 ├── assets/styles/     → ALL CSS (app.css manifest; tailwind/, components/, template/, knowledge/, others/)
 ├── components/
-│   ├── ui/ shared/ template/ auth/ swr/
+│   ├── ui/ shared/ template/ auth/ swr/ welcome/ profile/
 │   └── <feature>/     → kebab/camel feature dirs with dialogs/, editor/, reader/, forms/
 ├── configs/           → app.config (every path), navigation.config, icons.config, swr.config, theme
 ├── constants/         → *.constant.ts
 ├── server/            → SERVER-ONLY (every file starts with `import 'server-only'`)
 │   ├── actions/<entity>/  → business logic (+ mappers.ts for row → app type)
 │   ├── data/supabase/     → config, server (user client), admin (service role), errors, storage, json
-│   ├── routes/api/        → apiHandler, apiAuthHandler, readJsonBody, readId, readQuery
+│   ├── routes/api/        → apiHandler, apiAuthHandler, agentHandler, readJsonBody, readId, readQuery
+│   ├── security/          → rateLimit (enforceRateLimit), agentAuth (API keys), secretBox (AES-GCM)
+│   ├── observability/     → reportError (structured log line + optional webhook, no personal data)
+│   ├── integrations/      → openapi.ts (Swagger document for Copilot Studio)
 │   └── utils/             → response.ts, errors.ts
 ├── services/<entity>/ → browser API functions + SWR hooks
 ├── stores/            → Zustand stores
@@ -252,7 +262,12 @@ const form = useForm<ClientInput>({ resolver: zodResolver(ClientSchema), default
 ## Styling Rules
 
 - CSS only in `src/assets/styles/` (manifest `app.css`); otherwise Tailwind classes
-- Tokens, never hex in components: `primary` (Fluent blue), `gray-50…950`, `error`/`success`/`warning`/`info` (+ `-subtle`)
+- Tokens, never hex in components: `primary` (Fluent blue in light, violet in dark), `gray-50…950`,
+  `error`/`success`/`warning`/`info` (+ `-subtle`). Solid fills (buttons) use `bg-primary-solid` +
+  `text-on-primary-solid` (`hover:bg-primary-solid-hover`); `primary` is for text, icons and borders
+- Tokens live in `tailwind/_tokens.css` (`:root` + `.dark`, dark = KINETIQ violet-navy); register new ones in
+  `tailwind.config.ts`. The primary family (`primary`, `-deep`, `-mild`, `-subtle`, `neutral`) is also applied at
+  runtime from `configs/preset-theme-schema.config.ts` — keep the two in step
 - Product colours: `product-theme-*` + `product-tag` / `product-accent` (`knowledge/_products.css`, via `ProductTag`)
 - Always add `dark:` variants; light is the default theme, dark must stay accessible
 - Radius: `rounded-lg` small, `rounded-xl` controls, `rounded-2xl` cards/panels/dialogs
@@ -287,7 +302,9 @@ const form = useForm<ClientInput>({ resolver: zodResolver(ClientSchema), default
 ## Anti-Patterns (Do NOT Do)
 
 - ❌ Call Supabase from the browser or expose keys with `NEXT_PUBLIC_`
-- ❌ Return drafts to viewers or agents, or raw database rows to the browser
+- ❌ Return drafts to viewers or Copilot Studio keys, or raw database rows to the browser
+- ❌ Edit an imported knowledge base in the hub as a non-admin (locked collections, `source_path` items): change the
+  files and run `scripts/import-kb.mjs` again
 - ❌ Use `supabaseAdmin()` before authorising the user
 - ❌ Store agent API keys in plain text, or accept them in query strings
 - ❌ Build a second rich-text editor — use `shared/editor/MarkdownBodyEditor`

@@ -105,7 +105,7 @@ export default function ApiKeysTable({ onCreate, onEdit, onReveal, onRevoke }: A
                                         <KeyStatus apiKey={apiKey} />
                                     </Td>
                                     <Td className="text-right whitespace-nowrap">
-                                        {!apiKey.revokedAt && (
+                                        {!apiKey.revokedAt && !apiKey.personal && (
                                             <Tooltip
                                                 title={
                                                     apiKey.canReveal
@@ -123,7 +123,7 @@ export default function ApiKeysTable({ onCreate, onEdit, onReveal, onRevoke }: A
                                                 />
                                             </Tooltip>
                                         )}
-                                        {!apiKey.revokedAt && (
+                                        {!apiKey.revokedAt && !apiKey.personal && (
                                             <Tooltip title="Edit name and clients">
                                                 <Button
                                                     size="xs"

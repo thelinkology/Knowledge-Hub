@@ -6,6 +6,106 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
     public: {
         Tables: {
+            agent_instruction_revisions: {
+                Row: {
+                    id: string
+                    instructions_id: string
+                    version: number
+                    body: string
+                    note: string
+                    saved_by: string | null
+                    created_at: string
+                }
+                Insert: {
+                    id?: string
+                    instructions_id: string
+                    version: number
+                    body: string
+                    note?: string
+                    saved_by?: string | null
+                    created_at?: string
+                }
+                Update: {
+                    id?: string
+                    instructions_id?: string
+                    version?: number
+                    body?: string
+                    note?: string
+                    saved_by?: string | null
+                    created_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'agent_instruction_revisions_instructions_id_fkey'
+                        columns: ['instructions_id']
+                        isOneToOne: false
+                        referencedRelation: 'agent_instructions'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'agent_instruction_revisions_saved_by_fkey'
+                        columns: ['saved_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            agent_instructions: {
+                Row: {
+                    id: string
+                    product_id: string
+                    client_id: string | null
+                    body: string
+                    version: number
+                    updated_by: string | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    product_id: string
+                    client_id?: string | null
+                    body?: string
+                    version?: number
+                    updated_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    product_id?: string
+                    client_id?: string | null
+                    body?: string
+                    version?: number
+                    updated_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'agent_instructions_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'agent_instructions_product_id_fkey'
+                        columns: ['product_id']
+                        isOneToOne: false
+                        referencedRelation: 'products'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'agent_instructions_updated_by_fkey'
+                        columns: ['updated_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             api_key_clients: {
                 Row: {
                     api_key_id: string
@@ -48,6 +148,7 @@ export type Database = {
                     revoked_at: string | null
                     all_clients: boolean
                     secret_ciphertext: string | null
+                    owner_id: string | null
                 }
                 Insert: {
                     id?: string
@@ -60,6 +161,7 @@ export type Database = {
                     revoked_at?: string | null
                     all_clients?: boolean
                     secret_ciphertext?: string | null
+                    owner_id?: string | null
                 }
                 Update: {
                     id?: string
@@ -72,11 +174,19 @@ export type Database = {
                     revoked_at?: string | null
                     all_clients?: boolean
                     secret_ciphertext?: string | null
+                    owner_id?: string | null
                 }
                 Relationships: [
                     {
                         foreignKeyName: 'api_keys_created_by_fkey'
                         columns: ['created_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'api_keys_owner_id_fkey'
+                        columns: ['owner_id']
                         isOneToOne: false
                         referencedRelation: 'profiles'
                         referencedColumns: ['id']
@@ -153,6 +263,7 @@ export type Database = {
                     updated_at: string
                     search: unknown | null
                     parent_id: string | null
+                    source_path: string | null
                 }
                 Insert: {
                     id?: string
@@ -175,6 +286,7 @@ export type Database = {
                     updated_at?: string
                     search?: unknown | null
                     parent_id?: string | null
+                    source_path?: string | null
                 }
                 Update: {
                     id?: string
@@ -197,6 +309,7 @@ export type Database = {
                     updated_at?: string
                     search?: unknown | null
                     parent_id?: string | null
+                    source_path?: string | null
                 }
                 Relationships: [
                     {
@@ -355,6 +468,338 @@ export type Database = {
                     },
                 ]
             }
+            client_builds: {
+                Row: {
+                    id: string
+                    client_id: string
+                    product_id: string | null
+                    tag: string
+                    summary: string
+                    status: Database['public']['Enums']['build_status']
+                    created_by: string | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    client_id: string
+                    product_id?: string | null
+                    tag: string
+                    summary?: string
+                    status?: Database['public']['Enums']['build_status']
+                    created_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    client_id?: string
+                    product_id?: string | null
+                    tag?: string
+                    summary?: string
+                    status?: Database['public']['Enums']['build_status']
+                    created_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_builds_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_builds_created_by_fkey'
+                        columns: ['created_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_builds_product_id_fkey'
+                        columns: ['product_id']
+                        isOneToOne: false
+                        referencedRelation: 'products'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            client_decision_revisions: {
+                Row: {
+                    id: string
+                    decision_id: string
+                    version: number
+                    title: string
+                    details: string
+                    decided_by: string
+                    decided_on: string | null
+                    source: string
+                    status: Database['public']['Enums']['decision_status']
+                    build_id: string | null
+                    saved_by: string | null
+                    created_at: string
+                }
+                Insert: {
+                    id?: string
+                    decision_id: string
+                    version: number
+                    title: string
+                    details: string
+                    decided_by: string
+                    decided_on?: string | null
+                    source: string
+                    status: Database['public']['Enums']['decision_status']
+                    build_id?: string | null
+                    saved_by?: string | null
+                    created_at?: string
+                }
+                Update: {
+                    id?: string
+                    decision_id?: string
+                    version?: number
+                    title?: string
+                    details?: string
+                    decided_by?: string
+                    decided_on?: string | null
+                    source?: string
+                    status?: Database['public']['Enums']['decision_status']
+                    build_id?: string | null
+                    saved_by?: string | null
+                    created_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_decision_revisions_decision_id_fkey'
+                        columns: ['decision_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_decisions'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_decision_revisions_saved_by_fkey'
+                        columns: ['saved_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            client_decisions: {
+                Row: {
+                    id: string
+                    client_id: string
+                    number: number
+                    title: string
+                    details: string
+                    decided_by: string
+                    decided_on: string | null
+                    source: string
+                    status: Database['public']['Enums']['decision_status']
+                    build_id: string | null
+                    version: number
+                    created_by: string | null
+                    updated_by: string | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    client_id: string
+                    number: number
+                    title: string
+                    details?: string
+                    decided_by?: string
+                    decided_on?: string | null
+                    source?: string
+                    status?: Database['public']['Enums']['decision_status']
+                    build_id?: string | null
+                    version?: number
+                    created_by?: string | null
+                    updated_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    client_id?: string
+                    number?: number
+                    title?: string
+                    details?: string
+                    decided_by?: string
+                    decided_on?: string | null
+                    source?: string
+                    status?: Database['public']['Enums']['decision_status']
+                    build_id?: string | null
+                    version?: number
+                    created_by?: string | null
+                    updated_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_decisions_build_id_fkey'
+                        columns: ['build_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_builds'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_decisions_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_decisions_created_by_fkey'
+                        columns: ['created_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_decisions_updated_by_fkey'
+                        columns: ['updated_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            client_file_versions: {
+                Row: {
+                    id: string
+                    file_id: string
+                    version: number
+                    storage_path: string
+                    size_bytes: number
+                    sha256: string
+                    content_kind: string
+                    note: string
+                    warnings: string[]
+                    restored_from: number | null
+                    uploaded_by: string | null
+                    created_at: string
+                }
+                Insert: {
+                    id?: string
+                    file_id: string
+                    version: number
+                    storage_path: string
+                    size_bytes: number
+                    sha256: string
+                    content_kind?: string
+                    note?: string
+                    warnings?: string[]
+                    restored_from?: number | null
+                    uploaded_by?: string | null
+                    created_at?: string
+                }
+                Update: {
+                    id?: string
+                    file_id?: string
+                    version?: number
+                    storage_path?: string
+                    size_bytes?: number
+                    sha256?: string
+                    content_kind?: string
+                    note?: string
+                    warnings?: string[]
+                    restored_from?: number | null
+                    uploaded_by?: string | null
+                    created_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_file_versions_file_id_fkey'
+                        columns: ['file_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_files'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_file_versions_uploaded_by_fkey'
+                        columns: ['uploaded_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            client_files: {
+                Row: {
+                    id: string
+                    client_id: string
+                    build_id: string | null
+                    path: string
+                    is_sync: boolean | null
+                    current_version: number
+                    deleted_at: string | null
+                    created_by: string | null
+                    created_at: string
+                    updated_at: string
+                    current_version_id: string | null
+                }
+                Insert: {
+                    id?: string
+                    client_id: string
+                    build_id?: string | null
+                    path: string
+                    is_sync?: boolean | null
+                    current_version?: number
+                    deleted_at?: string | null
+                    created_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                    current_version_id?: string | null
+                }
+                Update: {
+                    id?: string
+                    client_id?: string
+                    build_id?: string | null
+                    path?: string
+                    is_sync?: boolean | null
+                    current_version?: number
+                    deleted_at?: string | null
+                    created_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                    current_version_id?: string | null
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_files_build_id_fkey'
+                        columns: ['build_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_builds'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_files_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_files_created_by_fkey'
+                        columns: ['created_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_files_current_version_id_fkey'
+                        columns: ['current_version_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_file_versions'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             client_members: {
                 Row: {
                     client_id: string
@@ -463,6 +908,8 @@ export type Database = {
                     created_by: string | null
                     created_at: string
                     updated_at: string
+                    locked: boolean
+                    source: string | null
                 }
                 Insert: {
                     id?: string
@@ -475,6 +922,8 @@ export type Database = {
                     created_by?: string | null
                     created_at?: string
                     updated_at?: string
+                    locked?: boolean
+                    source?: string | null
                 }
                 Update: {
                     id?: string
@@ -487,6 +936,8 @@ export type Database = {
                     created_by?: string | null
                     created_at?: string
                     updated_at?: string
+                    locked?: boolean
+                    source?: string | null
                 }
                 Relationships: [
                     {
@@ -809,6 +1260,7 @@ export type Database = {
                     updated_at: string
                     search: unknown | null
                     diagram: Json
+                    source_path: string | null
                 }
                 Insert: {
                     id?: string
@@ -829,6 +1281,7 @@ export type Database = {
                     updated_at?: string
                     search?: unknown | null
                     diagram?: Json
+                    source_path?: string | null
                 }
                 Update: {
                     id?: string
@@ -849,6 +1302,7 @@ export type Database = {
                     updated_at?: string
                     search?: unknown | null
                     diagram?: Json
+                    source_path?: string | null
                 }
                 Relationships: [
                     {
@@ -971,6 +1425,22 @@ export type Database = {
         }
         Views: { [_ in never]: never }
         Functions: {
+            add_client_file_version: {
+                Args: {
+                    p_client_id: string
+                    p_build_id: string
+                    p_path: string
+                    p_storage_path: string
+                    p_size_bytes: number
+                    p_sha256: string
+                    p_content_kind: string
+                    p_note: string
+                    p_warnings: string[]
+                    p_restored_from: number
+                    p_uploaded_by: string
+                }
+                Returns: Json
+            }
             can_read_client: {
                 Args: { p_client_id: string }
                 Returns: boolean
@@ -987,9 +1457,30 @@ export type Database = {
                 Args: never
                 Returns: boolean
             }
+            save_agent_instructions: {
+                Args: {
+                    p_product_id: string
+                    p_client_id: string
+                    p_body: string
+                    p_note: string
+                    p_saved_by: string
+                    p_expected_version: number
+                }
+                Returns: number
+            }
             save_article: {
                 Args: { p_article_id: string; p_fields: Json; p_saved_by: string; p_expected_version: number }
                 Returns: number
+            }
+            save_client_decision: {
+                Args: {
+                    p_client_id: string
+                    p_decision_id: string
+                    p_fields: Json
+                    p_saved_by: string
+                    p_expected_version: number
+                }
+                Returns: string
             }
             search_knowledge: {
                 Args: {
@@ -1025,7 +1516,9 @@ export type Database = {
             asset_kind: 'script' | 'reference_architecture' | 'demo_asset' | 'component' | 'template'
             audience: 'internal' | 'customer'
             brd_status: 'draft' | 'final'
+            build_status: 'in_progress' | 'delivered' | 'superseded'
             client_status: 'prospect' | 'active' | 'inactive'
+            decision_status: 'open' | 'agreed' | 'superseded' | 'withdrawn'
             intake_status: 'draft' | 'in_review' | 'complete'
             publish_status: 'draft' | 'published' | 'archived'
             question_type: 'text' | 'long_text' | 'single_choice' | 'multi_choice' | 'yes_no' | 'number'

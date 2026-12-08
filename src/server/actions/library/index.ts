@@ -15,7 +15,7 @@ import {
 import { getPublishIssues } from '@/utils/articleValidation'
 import { summarizeDiagram } from '@/utils/diagram'
 import { parseDiagram, type DiagramSummary } from '@/@types/library/Diagram'
-import { ConflictError, DataError, NotFoundError } from '@/@types/errors'
+import { ConflictError, DataError, ForbiddenError, NotFoundError } from '@/@types/errors'
 import { hasPermission } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 import type { Asset, AssetsQuery, AssetSummary, NewAssetInput, SaveAssetInput } from '@/@types/library/Asset'
@@ -131,6 +131,24 @@ async function checkPlacement(input: { clientId: string | null; productId: strin
     }
 }
 
+/**
+ * Scripts imported from a knowledge base (source_path set, migration 20261208000300) change only through
+ * the import, or by an administrator: the files are the source.
+ */
+async function assertAssetUnlocked(user: SessionUser, assetId: string) {
+    if (hasPermission(user.role, 'settings.manage')) return
+    const row = unwrapMaybe(
+        await supabaseAdmin().from('library_assets').select('source_path').eq('id', assetId).maybeSingle(),
+        'find the asset',
+    )
+    if (row?.source_path) {
+        throw new ForbiddenError(
+            'This script comes from an imported knowledge base, so only administrators change it. Change the file and import it again.',
+            'ASSET_LOCKED',
+        )
+    }
+}
+
 export async function createAsset(user: SessionUser, input: NewAssetInput): Promise<Asset> {
     await checkPlacement(input)
     const inserted = unwrap(
@@ -158,6 +176,7 @@ export async function createAsset(user: SessionUser, input: NewAssetInput): Prom
 export async function saveAsset(user: SessionUser, assetId: string, input: SaveAssetInput): Promise<AssetEditorData> {
     const existing = await loadAsset(assetId)
     if (!existing) throw notFound()
+    await assertAssetUnlocked(user, assetId)
     await checkPlacement(input)
     if (input.status === 'published') {
         const issues = getPublishIssues(input)
@@ -200,6 +219,7 @@ export async function saveAsset(user: SessionUser, assetId: string, input: SaveA
 export async function deleteAsset(user: SessionUser, assetId: string) {
     const asset = await loadAsset(assetId)
     if (!asset) throw notFound()
+    await assertAssetUnlocked(user, assetId)
     check(await supabaseAdmin().from('library_assets').delete().eq('id', assetId), 'delete the asset')
     await recordAudit(user.id, 'asset.deleted', 'asset', assetId, { title: asset.title })
 }

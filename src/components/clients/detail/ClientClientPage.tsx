@@ -17,6 +17,9 @@ import ClientKnowledgeTab from '@/components/clients/tabs/ClientKnowledgeTab'
 import ClientLibraryTab from '@/components/clients/tabs/ClientLibraryTab'
 import ClientIntakesTab from '@/components/clients/tabs/ClientIntakesTab'
 import ClientBrdsTab from '@/components/clients/tabs/ClientBrdsTab'
+import ClientInstructionsTab from '@/components/clients/tabs/ClientInstructionsTab'
+import ClientFilesTab from '@/components/clients/tabs/ClientFilesTab'
+import ClientDecisionsTab from '@/components/clients/tabs/ClientDecisionsTab'
 import navigationIcon, { DeleteIcon, EditIcon, ExternalLinkIcon, InfoIcon, PeopleIcon } from '@/configs/icons.config'
 import { clientsPath, getClientPath, type ClientTab } from '@/configs/app.config'
 import { useClientStore, useProductsStore } from '@/stores/AppStores'
@@ -69,6 +72,9 @@ function ClientView({ client }: { client: Client }) {
         'knowledge',
         'library',
         ...(canRequirements ? (['intakes', 'brds'] as const) : []),
+        'instructions',
+        'files',
+        'decisions',
     ]
     const requested = searchParams.get('tab') as ClientTab | null
     const tab: ClientTab = requested && tabs.includes(requested) ? requested : 'overview'
@@ -205,6 +211,15 @@ function ClientView({ client }: { client: Client }) {
                             BRDs
                         </Tabs.TabNav>
                     )}
+                    <Tabs.TabNav value="instructions" icon={navigationIcon.agent} disabled={editing}>
+                        Instructions
+                    </Tabs.TabNav>
+                    <Tabs.TabNav value="files" icon={navigationIcon.folder} disabled={editing}>
+                        Builds &amp; files
+                    </Tabs.TabNav>
+                    <Tabs.TabNav value="decisions" icon={navigationIcon.decisions} disabled={editing}>
+                        Decision log
+                    </Tabs.TabNav>
                 </Tabs.TabList>
                 <Tabs.TabContent value="overview">
                     {editing ? (
@@ -227,6 +242,22 @@ function ClientView({ client }: { client: Client }) {
                 {canRequirements && (
                     <Tabs.TabContent value="brds">
                         <ClientBrdsTab clientId={client.id} />
+                    </Tabs.TabContent>
+                )}
+                {/* Mounted only while selected: each loads its own data */}
+                {tab === 'instructions' && (
+                    <Tabs.TabContent value="instructions">
+                        <ClientInstructionsTab client={client} />
+                    </Tabs.TabContent>
+                )}
+                {tab === 'files' && (
+                    <Tabs.TabContent value="files">
+                        <ClientFilesTab client={client} />
+                    </Tabs.TabContent>
+                )}
+                {tab === 'decisions' && (
+                    <Tabs.TabContent value="decisions">
+                        <ClientDecisionsTab client={client} />
                     </Tabs.TabContent>
                 )}
             </Tabs>

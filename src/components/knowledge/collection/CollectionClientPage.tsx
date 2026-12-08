@@ -56,7 +56,8 @@ const articleCount = (count: number) => (count === 1 ? '1 article' : `${count} a
 function CollectionView({ collectionId, detail }: { collectionId: string; detail: CollectionDetail }) {
     const router = useRouter()
     const { can } = useSession()
-    const canManage = can('knowledge.manage')
+    // An imported knowledge base is changed by importing its files again (administrators may still edit)
+    const canManage = can('knowledge.manage') && (!detail.collection.locked || can('settings.manage'))
     const products = useProductsStore((s) => s.data)
     const setData = useCollectionStore(collectionId, (s) => s.setData)
     const refresh = useCollectionStore(collectionId, (s) => s.refresh)
@@ -154,6 +155,14 @@ function CollectionView({ collectionId, detail }: { collectionId: string; detail
                         Delete
                     </Button>
                 </div>
+            )}
+
+            {collection.locked && can('knowledge.manage') && (
+                <Alert showIcon type="info" className="mb-4">
+                    {can('settings.manage')
+                        ? 'This collection is imported from the knowledge base files. Change the files and import them again (scripts/import-kb.mjs); edits made here are replaced by the next import.'
+                        : 'This collection is imported from the knowledge base files, so only administrators change it. Suggest changes to the files instead.'}
+                </Alert>
             )}
 
             {canManage && collection.status !== 'published' && (

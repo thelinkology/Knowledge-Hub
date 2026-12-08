@@ -161,3 +161,40 @@ describe('API keys move to several clients', () => {
         }
     })
 })
+
+describe('personal API keys (migration 20261208000200)', () => {
+    let local: TestDb
+    let consultant: string
+
+    beforeAll(async () => {
+        local = await createTestDb()
+        consultant = await createUser(local, 'consultant@example.com', 'editor')
+    })
+
+    afterAll(async () => {
+        await local.close()
+    })
+
+    const addKey = (hash: string, fields: { owner?: string; allClients?: boolean; ciphertext?: string }) =>
+        local.query(
+            `insert into public.api_keys (name, prefix, key_hash, owner_id, all_clients, secret_ciphertext)
+             values ('Claude Code', 'kh_ccccccc', repeat($1, 64), $2, $3, $4)`,
+            [hash, fields.owner ?? null, fields.allClients ?? false, fields.ciphertext ?? null],
+        )
+
+    it('keeps a personal key unrevealable and reading every client', async () => {
+        await addKey('c', { owner: consultant, allClients: true })
+        await expect(addKey('d', { owner: consultant, allClients: true, ciphertext: 'v1.x' })).rejects.toThrow(
+            /api_keys_personal_check/,
+        )
+        await expect(addKey('e', { owner: consultant, allClients: false })).rejects.toThrow(/api_keys_personal_check/)
+        // Copilot Studio keys are unchanged
+        await addKey('f', { allClients: false, ciphertext: 'v1.x' })
+    })
+
+    it('deletes a person’s keys with the person', async () => {
+        await local.query(`delete from auth.users where id = $1`, [consultant])
+        const { rows } = await local.query(`select key_hash from public.api_keys where owner_id is not null`)
+        expect(rows).toEqual([])
+    })
+})

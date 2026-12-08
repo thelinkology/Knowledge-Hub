@@ -4,8 +4,8 @@ import { arrangeCollection } from '@/server/actions/knowledge'
 import { ArrangeCollectionSchema } from '@/@types/knowledge/KnowledgeCollection'
 
 /** The table of contents: each article's parent and position among its siblings */
-export const PUT = apiAuthHandler<{ collectionId: string }>('knowledge.manage', async (req, ctx) => {
+export const PUT = apiAuthHandler<{ collectionId: string }>('knowledge.manage', async (req, ctx, user) => {
     const collectionId = readId((await ctx.params).collectionId, 'collection')
-    await arrangeCollection(collectionId, ArrangeCollectionSchema.parse(await readJsonBody(req)).items)
+    await arrangeCollection(user, collectionId, ArrangeCollectionSchema.parse(await readJsonBody(req)).items)
     return getEmptyResponse()
 })

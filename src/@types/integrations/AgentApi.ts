@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { SessionUser } from '@/@types/auth/SessionUser'
 
 /*
  * The read-only agent API (/api/v1, Copilot Studio). Responses are plain JSON with Markdown text; dates are
@@ -12,6 +13,11 @@ import { z } from 'zod'
 export interface AgentContext {
     keyId: string
     clientIds: string[] | null
+    /**
+     * A personal key (Claude Code): the consultant it acts as, who may use the client workspace endpoints.
+     * null for a Copilot Studio key (published knowledge only).
+     */
+    owner: SessionUser | null
 }
 
 export interface AgentClientRef {
@@ -123,3 +129,43 @@ export const AgentSearchQuerySchema = z.object({
     ),
 })
 export type AgentSearchQuery = z.infer<typeof AgentSearchQuerySchema>
+
+// ── Client workspace (personal keys only: Claude Code acting as a consultant) ─────────────────────────
+
+/** GET /api/v1/clients/{client}/context */
+export const AgentContextQuerySchema = z.object({
+    /** A product code or id; empty = the product of the client's latest build */
+    product: optionalText(60),
+})
+export type AgentContextQuery = z.infer<typeof AgentContextQuerySchema>
+
+export interface AgentWorkspaceBuildRef {
+    id: string
+    tag: string
+    status: string
+    summary: string
+}
+
+/** Everything a build session starts from, as one Markdown document plus the ids to act on */
+export interface AgentWorkspaceContext {
+    client: AgentClientRef
+    product: AgentProductRef
+    /** The versions the Markdown holds (0 = nothing written yet) */
+    instructionsVersions: { general: number; client: number }
+    /** The newest build, or null before the first */
+    latestBuild: AgentWorkspaceBuildRef | null
+    /**
+     * In reading order: general instructions, the client's additional instructions, builds, the latest
+     * build's files, project files, the decision log
+     */
+    markdown: string
+}
+
+/** GET /api/v1/clients/{client}/files/{fileId}/download */
+export interface AgentFileDownload {
+    /** A signed link, valid for `expiresInSeconds`; needs no API key */
+    url: string
+    fileName: string
+    version: number
+    expiresInSeconds: number
+}

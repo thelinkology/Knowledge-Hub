@@ -47,3 +47,50 @@ export async function getMediaSignedUrl(path: string) {
     }
     return data.signedUrl
 }
+
+/**
+ * Each client's own folder in the private 'client-files' bucket (migration 20261208000100): builds,
+ * project documents and sync material. Paths are chosen by the server (utils/clientFiles); every upload is a
+ * new object, so versions are never overwritten.
+ */
+export const CLIENT_FILES_BUCKET = 'client-files'
+/** Downloads start straight away, so their links are short-lived */
+export const CLIENT_FILE_URL_SECONDS = 5 * 60
+
+export async function createClientFileUploadUrl(path: string) {
+    const { data, error } = await supabaseAdmin().storage.from(CLIENT_FILES_BUCKET).createSignedUploadUrl(path)
+    if (error || !data) {
+        console.error('[storage] client file upload url', error)
+        throw new ServiceUnavailableError('Uploads aren’t available right now. Please try again.', 'UPLOAD_FAILED')
+    }
+    return data.signedUrl
+}
+
+/** The stored bytes, or null if they aren't there */
+export async function downloadClientFile(path: string): Promise<Uint8Array | null> {
+    const { data, error } = await supabaseAdmin().storage.from(CLIENT_FILES_BUCKET).download(path)
+    if (error || !data) return null
+    return new Uint8Array(await data.arrayBuffer())
+}
+
+export async function removeClientFiles(paths: string[]) {
+    // The storage API removes up to 1,000 objects per call
+    for (let i = 0; i < paths.length; i += 1000) {
+        const { error } = await supabaseAdmin()
+            .storage.from(CLIENT_FILES_BUCKET)
+            .remove(paths.slice(i, i + 1000))
+        if (error) console.error('[storage] remove client files', error)
+    }
+}
+
+/** A short-lived link that downloads the file (always as an attachment, never rendered) under `fileName` */
+export async function getClientFileDownloadUrl(path: string, fileName: string) {
+    const { data, error } = await supabaseAdmin()
+        .storage.from(CLIENT_FILES_BUCKET)
+        .createSignedUrl(path, CLIENT_FILE_URL_SECONDS, { download: fileName })
+    if (error || !data) {
+        console.error('[storage] client file url', error)
+        throw new ServiceUnavailableError('The file can’t be downloaded right now. Please try again.', 'FILE_FAILED')
+    }
+    return data.signedUrl
+}

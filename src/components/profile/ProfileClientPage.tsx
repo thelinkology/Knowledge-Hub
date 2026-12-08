@@ -10,6 +10,7 @@ import { Form, FormItem } from '@/components/ui/Form'
 import { toastError, toastSuccess } from '@/components/ui/toast/toast'
 import PageHeader from '@/components/shared/PageHeader'
 import UserAvatar from '@/components/shared/UserAvatar'
+import PersonalApiKeysCard from './PersonalApiKeysCard'
 import { SaveIcon } from '@/configs/icons.config'
 import { forgotPasswordPath, homePath } from '@/configs/app.config'
 import { apiUpdateProfile } from '@/services/users'
@@ -18,10 +19,10 @@ import { UpdateProfileSchema, type MyProfile, type UpdateProfileInput } from '@/
 import { usePageBreadcrumbs } from '@/utils/hooks/useBreadcrumbs'
 import useSession from '@/utils/hooks/useSession'
 
-/** Your name (shown on what you write), email and role */
+/** Your name (shown on what you write), email and role; for editors, their Claude Code keys */
 export default function ProfileClientPage({ profile }: { profile: MyProfile }) {
     usePageBreadcrumbs([{ label: 'Home', href: homePath }, { label: 'My profile' }])
-    const { user } = useSession()
+    const { user, can } = useSession()
     const form = useForm<UpdateProfileInput>({
         resolver: zodResolver(UpdateProfileSchema),
         defaultValues: { displayName: profile.displayName },
@@ -86,6 +87,7 @@ export default function ProfileClientPage({ profile }: { profile: MyProfile }) {
                     </Form>
                 </FormProvider>
             </Card>
+            {can('clients.manage') && <PersonalApiKeysCard />}
         </>
     )
 }

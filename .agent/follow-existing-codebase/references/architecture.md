@@ -28,6 +28,7 @@ app/(portal)/x/page.tsx (server) ─► server/actions/* (first load + requirePa
                                                                   └─ apiAuthHandler(permission) → zod → server/actions/x
        └─ useSyncResource → store (stores/*) → components read with selectors
 Agent:  Copilot Studio ─► app/api/v1/* ─► agentHandler (API key, rate limit) ─► server/actions/integrations/agent.ts
+Claude Code (personal key) ─► app/api/v1/clients/[client]/* ─► agentWorkspaceHandler (runs as the key's owner) ─► same actions as the web UI
 ```
 
 ---
@@ -41,6 +42,10 @@ Agent:  Copilot Studio ─► app/api/v1/* ─► agentHandler (API key, rate li
 | `20261106000100_knowledge_tree_diagrams.sql` | `articles.parent_id` (sub-articles), `products.logo_url`, `library_assets.diagram`, asset kinds without 'flow' |
 | `20261106000200_article_tree_checks_at_commit.sql` | Tree checks (same collection, no cycle, ≤ 5 levels) run as a deferred constraint trigger; no collection ⇒ no parent |
 | `20261106000300_diagram_components.sql` | `diagram_components` (architecture diagram component types), seeded with the 12 built-in types |
+| `20261106000400_client_access.sql` | `client_members` (viewers' clients), `can_read_client`, `api_key_clients` + `all_clients`, encrypted key secrets, read policies scoped per client |
+| `20261208000100_client_workspace.sql` | Client workspace: `agent_instructions` (+ revisions; general per product, plus per client), `client_builds`, `client_files` + `client_file_versions` (bucket `client-files`, one folder per client), `client_decisions` (+ revisions); `save_agent_instructions`, `add_client_file_version`, `save_client_decision`; editors read, nobody in the browser writes |
+| `20261208000200_personal_api_keys.sql` | `api_keys.owner_id`: personal keys (Claude Code) that act as their owner on client workspaces; never revealable, always all clients; deleted with the person |
+| `20261208000300_kb_import.sql` | Imported product knowledge bases: `collections.locked` + `collections.source` (product code, one per product), `articles.source_path` / `library_assets.source_path` (the file it came from; unique per collection / product) |
 
 | Table | Notes |
 |---|---|
@@ -57,9 +62,14 @@ Agent:  Copilot Studio ─► app/api/v1/* ─► agentHandler (API key, rate li
 | `intake_rules` | kind gotcha/best_practice, match all/any, conditions jsonb, guidance, show_to_customer, linked article/asset ids |
 | `intakes` | client, products in scope, `answers` jsonb, notes, status |
 | `brds` | client, intake, audience, status draft/final, body, milestones jsonb |
-| `api_keys` | sha256 `key_hash`, prefix, `all_clients`, AES-GCM `secret_ciphertext` (shown again via `server/security/secretBox`), revoked/last used — server-only (no RLS read) |
+| `api_keys` | sha256 `key_hash`, prefix, `all_clients`, AES-GCM `secret_ciphertext` (shown again via `server/security/secretBox`), revoked/last used, `owner_id` (personal key) — server-only (no RLS read) |
 | `api_key_clients` | the clients a key reads besides shared knowledge — server-only |
 | `client_members` | the clients a person is assigned to; a viewer reads shared knowledge + these clients' (`SessionUser.clientIds`, `utils/clientScope`) |
+| `agent_instructions` | Agent (Copilot Studio / Claude) instructions per product: `client_id` null = the general layer (admins), otherwise a client's additional layer (editors); `version`; `agent_instruction_revisions` keeps every version (+ note) |
+| `client_builds` | Numbered builds per client (`tag` v01, v02 …), product, summary, status `in_progress` / `delivered` / `superseded` (delivered and superseded builds are frozen) |
+| `client_files` | A file in a client's folder: `build_id` (null = project level), relative `path` (safe segments only), generated `is_sync` (project `sync/…`: sync material), `current_version` + `current_version_id`, soft `deleted_at` |
+| `client_file_versions` | Every upload: `storage_path` in bucket `client-files` (`<client>/project/…` or `<client>/builds/<tag>/…`, a new object per upload, never overwritten), size, sha256, content kind, note, warnings, `restored_from` |
+| `client_decisions` | The decision log: `number` (D-001 …, per client), title, details, who, date, source, status `open` / `agreed` / `superseded` / `withdrawn`, optional build, `version`; `client_decision_revisions` keeps every version. Never deleted |
 | `audit_events`, `rate_limit_hits` | ops |
 
 RLS: viewers read published shared collections/articles plus their own clients' (`can_read_client`), their own clients,
@@ -71,6 +81,9 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `save_article(id, fields, saved_by, expected_version)` | Update + revision snapshot in one transaction; `ARTICLE_CHANGED` on a stale version |
 | `search_knowledge(q, client, product, types, include_drafts, limit)` | Ranked FTS over articles + assets with `ts_headline` snippets; client scope = that client + shared |
 | `hit_rate_limit(key, window, max)` | Fixed-window counter |
+| `save_agent_instructions(product, client, body, note, saved_by, expected_version)` | Creates/updates one instructions layer + revision; `INSTRUCTIONS_CHANGED` on a stale version |
+| `add_client_file_version(client, build, path, storage_path, …, restored_from, uploaded_by)` | Creates the file on first upload, adds a version and makes it current (also restores and un-deletes); `BUILD_NOT_FOUND`, `BUILD_FROZEN` |
+| `save_client_decision(client, decision, fields, saved_by, expected_version)` | New decision (next number, client row locked) or change + revision; `DECISION_NOT_FOUND`, `DECISION_CHANGED` |
 
 ---
 
@@ -82,18 +95,22 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `actions/users` | `getUsers`, `getPeople`, `setUserRole`, `inviteUser` (emailed invitation or admin-set password), `sendUserSignInLink`, `deleteUserAccount`, `getMyProfile`, `updateProfile` |
 | `actions/products` | `getProducts` (cached), `createProduct`, `updateProduct`, `knownProductIds`, `parseMilestones` |
 | `actions/clients` | `getClients`, `getClientOptions`, `getClient(id, viewer)`, `createClient`, `updateClient`, `deleteClient`, `assertClientExists` |
-| `actions/knowledge` | collections CRUD + `arrangeCollection` (sub-article tree); `getArticles`, `getArticleView`, `getArticleEditor`, `createArticle`, `saveArticle`, `setArticleStatus`, `deleteArticle`, revisions + restore; `searchKnowledge` |
-| `actions/library` | `getAssets`, `getAsset`, `getAssetEditor`, `createAsset`, `saveAsset`, `deleteAsset` |
+| `actions/knowledge` | collections CRUD + `arrangeCollection` (sub-article tree); `getArticles`, `getArticleView`, `getArticleEditor`, `createArticle`, `saveArticle`, `setArticleStatus`, `deleteArticle`, revisions + restore; `searchKnowledge`. Locked collections (imported KBs): writes need `settings.manage` (`assertUnlocked`). `kbImport.ts`: `importKbFile` (one file: article / script / skipped; drafts; re-import = new version; secrets refused), `findKbSourceHref` |
+| `actions/library` | `getAssets`, `getAsset`, `getAssetEditor`, `createAsset`, `saveAsset`, `deleteAsset` (imported scripts — `source_path` set — need `settings.manage`) |
 | `actions/diagramComponents` | `getDiagramComponents` (cached), `createDiagramComponent`, `updateDiagramComponent`, `deleteDiagramComponent` (knowledge.manage, audited) |
 | `actions/intake` | questions + rules admin CRUD (with key/usage safeguards), `getIntakes`, `getIntakeEditor`, `createIntake`, `saveIntake`, `deleteIntake` |
 | `actions/brds` | `getBrds`, `getBrd`, `generateBrds` (draft overwrite, finals kept), `saveBrd`, `deleteBrd` |
-| `actions/integrations` | `createApiKey`, `listApiKeys`, `revokeApiKey`; `agent.ts`: `agentSearch`, `agentGetArticle`, `agentGetAsset`, `agentListClients` |
+| `actions/integrations` | `createApiKey`, `listApiKeys`, `updateApiKey` (not personal keys), `revealApiKey`, `revokeApiKey`; personal keys: `listMyApiKeys`, `createMyApiKey` (≤ 5 active, shown once), `revokeMyApiKey`; `agent.ts`: `agentSearch`, `agentGetArticle`, `agentGetAsset`, `agentListClients`, `resolveAgentClient`, `resolveProductFilter` (personal keys also read drafts); `workspace.ts`: `agentGetWorkspaceContext`, `agentListWorkspaceFiles`, `agentGetFileDownload` |
 | `actions/reports` | `getHomeOverview` |
+| `actions/instructions` | `getInstructionsLayers`, `saveInstructions` (general: `settings.manage`, client: `clients.manage`), `getInstructionsRevisions`, `restoreInstructionsRevision` (audited) |
+| `actions/clientFiles` | `getClientWorkspaceFiles`, `createBuild`, `updateBuild`, `deleteBuild` (in progress only), `prepareClientFileUpload` / `confirmClientFileUpload` (server-chosen path, bytes read back and checked by `inspectUpload`, refused uploads removed), `getClientFileVersions`, `getClientFileDownload` (signed attachment URL; sync downloads audited), `restoreClientFileVersion`, `deleteClientFile` (soft, or `permanent`), `undeleteClientFile` |
+| `actions/decisions` | `getClientDecisions`, `saveClientDecision`, `getDecisionRevisions`, `restoreDecisionRevision` |
 | `actions/media` | image library, prepare/confirm upload (byte check), `getMediaViewUrl` |
-| `actions/audit`, `actions/theme` | `recordAudit`, `getAuditEvents`; theme cookie |
-| `security/` | `rateLimit.ts` (`enforceRateLimit`, `LIMITS`), `agentAuth.ts` (`authenticateAgent`) |
-| `routes/api/` | `apiHandler`, `apiAuthHandler`, `agentHandler`, `readJsonBody`, `readId`, `readQuery` |
-| `integrations/openapi.ts` | Swagger 2.0 document for Copilot Studio |
+| `actions/audit`, `actions/theme` | `recordAudit` (pass the `SessionUser` where a personal key can act: `details.apiKeyId` is added), `getAuditEvents`; theme cookie |
+| `security/` | `rateLimit.ts` (`enforceRateLimit`, `LIMITS`), `agentAuth.ts` (`authenticateAgent`; a personal key resolves to `owner: SessionUser` with `apiKeyId`, refused once the owner lacks `clients.manage`), `secretBox.ts` (AES-GCM for API key secrets) |
+| `observability/reportError.ts` | `reportError(error, context)` → one structured log line + reference id; optional `ERROR_WEBHOOK_URL` (no personal data) |
+| `routes/api/` | `apiHandler`, `apiAuthHandler`, `agentHandler`, `agentWorkspaceHandler` (personal keys only, resolves `[client]` slug/id, runs as the owner), `readJsonBody`, `readId`, `readQuery` |
+| `integrations/openapi.ts` | Swagger 2.0 document for Copilot Studio (published knowledge only; the workspace endpoints describe themselves at the end of `GET /api/v1/clients/{client}/context`) |
 
 ---
 
@@ -110,7 +127,18 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `intakeRuleEditing.ts` | operators per question type, readable "IF … THEN" text, answer clean-up |
 | `brd.ts` | `buildBrd(input, audience)`, `buildMilestones`, `composeBrdMarkdown` (customer BRD never contains gotchas, internal articles or notes) |
 | `apiKeys.ts` | key format, header parsing, `absolutizeMarkdownLinks` |
-| `tags.ts`, `slugs.ts`, `ids.ts`, `emailDomains.ts`, `dates.ts`, `fileTypes.ts`, `errors.ts`, `parse.ts` | plumbing |
+| `clientFiles.ts` | Client folder rules: `normalizeFilePath`, `checkFileLocation` (build: scripts/ pbip/ docs/ tests/ or top level; project: docs/ sync/; HAR only in sync/; no cache.abf / localSettings.json), `nextBuildTag`, `clientFileStoragePath`, `toSafeSegment`, `formatBytes`; upload checks: `scanForSecrets` (passwords, keys, tokens; placeholders ignored; never returns values), `readZipEntries`, `inspectUpload` (text and zipped text; server passes `inflate`) |
+| `decisionLog.ts` | `decisionCode` (D-001), `composeDecisionLogMarkdown` (decision_log.md export) |
+| `workspaceContext.ts` | `composeWorkspaceContextMarkdown` (instructions general → client, builds, latest build files, project files, decision log, API help), `latestBuild`, `demoteHeadings` (code-fence aware) |
+| `kbImport.ts` | KB import rules: `classifyKbFile` (Markdown → article, scripts → library, size limits), `parseKbMarkdown` (front matter / heading title, prose summary, kind), `parseKbScript`, `rewriteKbLinks` → `kbSourceHref`, `kbFolderChain` / `kbFolderDraft` (folders = table of contents), `kbTags` |
+| `clientScope.ts` | `ClientScope` (`null` = every client), `inClientScope`, `clientScopeFilter`, `searchClientIds` — viewer and API-key client scoping |
+| `returnTo.ts` | `isSafeReturnPath` / `safeReturnPath` (post-sign-in redirects, no open redirects) |
+| `queryRoute.ts` | pathname → active navigation key (longest prefix) |
+| `classNames.ts`, `focus.ts`, `applyThemeSchema.ts`, `setThemeMode.ts` | class merging (classnames + tailwind-merge), moving focus, runtime theme |
+| `tags.ts`, `slugs.ts`, `ids.ts`, `dates.ts`, `fileTypes.ts`, `errors.ts`, `parse.ts` | plumbing |
+
+Hooks (`utils/hooks/`): `useSession` (`can(permission)`), `useSyncResource` (SWR → store), `useUnsavedChangesGuard`,
+`useDebouncedValue`, `useFullScreen`, `useDiagramComponents`, `useBreadcrumbs`, `useNavigation`, `useTheme`.
 
 ---
 
@@ -118,25 +146,27 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 
 | Services (`services/`) | Stores (`stores/`) |
 |---|---|
-| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth) | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `KnowledgeTocStore` |
+| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth), `instructions`, `clientFiles` (`uploadClientFile`: prepare → PUT to signed URL → confirm), `decisions` | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `KnowledgeTocStore` |
 
 | Components | Contents |
 |---|---|
 | `ui/` | Ecme primitives |
-| `shared/` | `editor/MarkdownBodyEditor` (+ visual TipTap editor, Markdown toolbar, image/video dialogs), `MarkdownContent` (+ `markdown/` remark/rehype plugins), `DocumentOutline` (“In this article”), `ProductLogo`, `PublishChecklist`, `KnowledgeTags`, `MilestonesEditor`, `PageHeader`, `EmptyState`, `ErrorState`, `Loading`, `ConfirmDialog`, `StatTile` |
-| `template/` | App shell: side nav (collapsible sections), header search (→ `/knowledge?q=`), user menu, theme toggle |
+| `shared/` | `editor/MarkdownBodyEditor` (+ visual TipTap editor, Markdown toolbar, image/video dialogs), `MarkdownContent` (+ `markdown/` remark/rehype plugins), `DocumentOutline` (“In this article”), `ProductLogo`, `PublishChecklist`, `KnowledgeTags`, `MilestonesEditor`, `PageHeader`, `EmptyState`, `ErrorState`, `Loading`, `PageSkeleton` (route `loading.tsx`), `ConfirmDialog`, `StatTile` (optional pastel `tone`), `HeroBackdrop` (decorative banner glow/tiles, reduced-motion aware), `ClientsPicker` (multi-select clients), `UserAvatar`, `SetupRequired` (missing Supabase env), `VersionHistoryDialog` (generic version list + restore, used by instructions, decisions and files) |
+| `template/` | App shell: side nav (collapsible sections; collapsed = `NavRail`, icon + `shortTitle` from `navigation.config`), header search (→ `/knowledge?q=`), user menu, theme toggle |
+| `welcome/`, `profile/` | Public home page for signed-out visitors (+ `HeroPreview`); the profile page (+ `PersonalApiKeysCard`: Claude Code keys, shown once, with setup commands) |
 | `knowledge/` | `browse/` (search, filters, product cards with images, collections, new article/collection), `collection/` (CollectionTree: outline-numbered, collapsed until opened), `reader/` (ArticleReader + ArticleToc: Learn-style tree with filter, In this section, outline), `editor/` |
 | `library/` | browse, reader (code snippet with copy, AssetDiagram), editor (+ `editor/diagram/`: palette, inspector, notes, `DiagramComponentsDialog`), `diagram/` (React Flow canvas, loaded client-only; `DiagramDownloadMenu` + `downloadDiagram`: PNG / JPG / PDF via html-to-image and jsPDF, loaded on demand) |
-| `clients/` | list, detail (overview/edit/delete), `tabs/` (knowledge, library, intakes, BRDs) |
+| `clients/` | list, detail (overview/edit/delete), `tabs/` (knowledge, library, intakes, BRDs, instructions, builds & files, decision log), `workspace/` (UploadFilesDialog, BuildDialog, ClientFileTable, FileVersionsDialog, DecisionDialog) |
+| `instructions/` | `InstructionsEditor` (one layer, versioned, history), `ProductInstructions` (general layer, or a client's on top of it), `ProductSwitcher` |
 | `intakes/` | list, new intake, `editor/` (questions by section, live guidance panel, generate BRDs) |
 | `brds/` | list, document view (print/download/copy), editor (body + milestones, regenerate) |
-| `admin/` | users, audit, products, intake (questions + rules), integrations (API keys + Copilot setup guide) |
+| `admin/` | users, audit, products, intake (questions + rules), integrations (API keys + Copilot setup guide), instructions (general agent instructions per product) |
 | `home/` | home overview |
 
 ### Pages (`app/(portal)`)
 `/` home · `/knowledge` · `/knowledge/collections/[id]` · `/knowledge/articles/[id]` (+ `/edit`) · `/library` ·
-`/library/[id]` (+ `/edit`) · `/clients` · `/clients/[id]?tab=` · `/intakes` · `/intakes/[id]` · `/brds` ·
-`/brds/[id]` (+ `/edit`) · `/profile` · `/admin/users` · `/admin/products` · `/admin/intake` · `/admin/integrations` ·
+`/library/[id]` (+ `/edit`) · `/clients` · `/clients/[id]?tab=` (overview, knowledge, library, intakes, brds, instructions, files, decisions) · `/intakes` · `/intakes/[id]` · `/brds` ·
+`/brds/[id]` (+ `/edit`) · `/profile` (+ Claude Code keys for editors) · `/knowledge/source/[product]/[...path]` (imported-KB link → article/script) · `/admin/users` · `/admin/products` · `/admin/intake` · `/admin/integrations` · `/admin/instructions` ·
 `/admin/audit`. Public: `/` for signed-out visitors (proxy rewrite to `/welcome`), `/login`, `/forgot-password`, `/reset-password`, `/privacy`.
 
 ---
@@ -146,13 +176,13 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 ```
 assets/styles/
 ├── app.css         manifest
-├── tailwind/       _tokens.css (colour variables, light + .dark), _base.css
+├── tailwind/       _tokens.css (colour variables, light + .dark; dark = KINETIQ violet-navy; primary-solid for fills), _base.css
 ├── components/     Ecme primitive styles (don't fork; extend via tokens)
 ├── template/       Ecme shell styles
 ├── knowledge/      _diagram.css (component colours `.diagram-color-*`, canvas, export overrides), _content.css (reader + editor: figures, callouts, video facade, editor tables),
 │                   _products.css (product themes, print rules)
 ├── vendors/        simplebar
-└── others/         _animations.css (reduced-motion aware)
+└── others/         _animations.css (reduced-motion aware; page skeleton), _hero.css (HeroBackdrop), _welcome.css
 ```
 
 ---
@@ -170,4 +200,10 @@ npm run build
 
 `tests/db/testDb.ts` shims Supabase (`auth.users`, `auth.uid()`, roles) and offers `createUser`, `asUser`,
 `createClient`, `createArticle`, `createAsset`, `productId`. `tests/db/foundation.test.ts` covers the sign-up
-trigger, RLS, `save_article` versioning and `search_knowledge` scoping.
+trigger, RLS, `save_article` versioning and `search_knowledge` scoping; `clientAccess.test.ts` viewer/API-key client
+scoping; `articleTree.test.ts` the sub-article tree checks; `diagramComponents.test.ts`; `sampleData.test.ts` seed data;
+`clientWorkspace.test.ts` instructions versioning, file versions / frozen builds / safe paths, decision numbering and
+revisions, and that client viewers see none of a client's workspace; `clientAccess.test.ts` also personal keys;
+`kbImport.test.ts` imported-KB keys and path checks.
+
+Import a product KB (administrator's personal key): `KH_API=https://<hub>/api/v1 KH_API_KEY=kh_… node scripts/import-kb.mjs <folder> --product=acterys [--dry-run]`.

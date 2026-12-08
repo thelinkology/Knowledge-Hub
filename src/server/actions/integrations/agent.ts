@@ -29,6 +29,13 @@ import type {
  * so nothing can be probed.
  */
 
+/**
+ * What the key reads: published items; a personal key (an editor through Claude Code) also drafts, as its
+ * owner does in the web pages
+ */
+const readable = (agent: AgentContext): ('published' | 'draft')[] =>
+    agent.owner ? ['published', 'draft'] : ['published']
+
 /** Shared knowledge, or one of the key's clients */
 const inScope = (agent: AgentContext, clientId: string | null) => inClientScope(agent.clientIds, clientId)
 
@@ -53,11 +60,10 @@ async function productRefs(): Promise<Map<string, AgentProductRef>> {
 }
 
 /**
- * The `client` filter (a slug or an id). A key can only name one of its own clients; any other value is
- * reported as unknown (the same answer as for a client that doesn't exist).
+ * A client named by slug or id. A key can only name one of its own clients; any other value is reported as
+ * unknown (the same answer as for a client that doesn't exist).
  */
-async function resolveClientFilter(agent: AgentContext, value: string | undefined): Promise<string | null> {
-    if (!value) return null
+export async function resolveAgentClient(agent: AgentContext, value: string): Promise<string> {
     const query = supabaseAdmin().from('clients').select('id')
     const slug = value.toLowerCase()
     const row = unwrapMaybe(
@@ -73,8 +79,12 @@ async function resolveClientFilter(agent: AgentContext, value: string | undefine
     return row.id
 }
 
+/** The `client` filter: none, or one of the key's clients */
+const resolveClientFilter = async (agent: AgentContext, value: string | undefined) =>
+    value ? resolveAgentClient(agent, value) : null
+
 /** The `product` filter (a code such as "fabric", or an id) */
-async function resolveProductFilter(value: string | undefined): Promise<string | undefined> {
+export async function resolveProductFilter(value: string | undefined): Promise<string | undefined> {
     if (!value) return undefined
     const wanted = value.toLowerCase()
     const products = await getProducts()
@@ -101,9 +111,9 @@ export async function agentSearch(
     const hits = (
         await searchKnowledge(
             { q: query.q, clientId: clientId ?? undefined, productId, type: query.type, limit: query.limit },
-            { includeDrafts: false, scope: agent.clientIds },
+            { includeDrafts: !!agent.owner, scope: agent.clientIds },
         )
-    ).filter((hit) => hit.status === 'published' && inScope(agent, hit.clientId))
+    ).filter((hit) => (readable(agent) as string[]).includes(hit.status) && inScope(agent, hit.clientId))
     const [clients, products] = await Promise.all([clientRefs(hits.map((h) => h.clientId)), productRefs()])
     return {
         results: hits.map((hit) => ({
@@ -127,12 +137,12 @@ export async function agentGetArticle(agent: AgentContext, articleId: string, or
             .from('articles')
             .select('id, title, summary, kind, audience, client_id, product_id, tags, updated_at, body, parent_id')
             .eq('id', articleId)
-            .eq('status', 'published')
+            .in('status', readable(agent))
             .maybeSingle(),
         'load the article',
     )
     if (!row || !inScope(agent, row.client_id)) throw articleNotFound()
-    // Its place in the table of contents: the parent and the sub-articles (published and in scope only)
+    // Its place in the table of contents: the parent and the sub-articles (readable and in scope only)
     const db = supabaseAdmin()
     const [clients, products, parentRow, childRows] = await Promise.all([
         clientRefs([row.client_id]),
@@ -142,7 +152,7 @@ export async function agentGetArticle(agent: AgentContext, articleId: string, or
                   .from('articles')
                   .select('id, title, client_id')
                   .eq('id', row.parent_id)
-                  .eq('status', 'published')
+                  .in('status', readable(agent))
                   .maybeSingle()
                   .then((result) => unwrapMaybe(result, 'load the article'))
             : null,
@@ -150,7 +160,7 @@ export async function agentGetArticle(agent: AgentContext, articleId: string, or
             .from('articles')
             .select('id, title, summary, client_id')
             .eq('parent_id', row.id)
-            .eq('status', 'published')
+            .in('status', readable(agent))
             .order('position')
             .order('title')
             .limit(100)
@@ -189,7 +199,7 @@ export async function agentGetAsset(agent: AgentContext, assetId: string, origin
                 'id, title, summary, kind, client_id, product_id, tags, updated_at, body, url, code, code_language, diagram',
             )
             .eq('id', assetId)
-            .eq('status', 'published')
+            .in('status', readable(agent))
             .maybeSingle(),
         'load the asset',
     )
