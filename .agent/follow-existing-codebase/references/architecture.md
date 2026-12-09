@@ -130,6 +130,7 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `clientFiles.ts` | Client folder rules: `normalizeFilePath`, `checkFileLocation` (build: scripts/ pbip/ docs/ tests/ or top level; project: docs/ sync/; HAR only in sync/; no cache.abf / localSettings.json), `nextBuildTag`, `clientFileStoragePath`, `toSafeSegment`, `formatBytes`; upload checks: `scanForSecrets` (passwords, keys, tokens; placeholders ignored; never returns values), `readZipEntries`, `inspectUpload` (text and zipped text; server passes `inflate`) |
 | `decisionLog.ts` | `decisionCode` (D-001), `composeDecisionLogMarkdown` (decision_log.md export) |
 | `workspaceContext.ts` | `composeWorkspaceContextMarkdown` (instructions general → client, builds, latest build files, project files, decision log, API help), `latestBuild`, `demoteHeadings` (code-fence aware) |
+| `claudeCodeSetup.ts` | The client page's Claude Code panel: `composeSetupScript` (PowerShell: copy the product KB into the client's working folder, write CLAUDE.md, open VS Code; single-quoted paths, names kept on one line), `composeClaudeMd`, `composeClaudeCodePrompts` (the build loop, in order). Never holds a key |
 | `kbImport.ts` | KB import rules: `classifyKbFile` (Markdown → article, scripts → library, size limits), `parseKbMarkdown` (front matter / heading title, prose summary, kind), `parseKbScript`, `rewriteKbLinks` → `kbSourceHref`, `kbFolderChain` / `kbFolderDraft` (folders = table of contents), `kbTags` |
 | `clientScope.ts` | `ClientScope` (`null` = every client), `inClientScope`, `clientScopeFilter`, `searchClientIds` — viewer and API-key client scoping |
 | `returnTo.ts` | `isSafeReturnPath` / `safeReturnPath` (post-sign-in redirects, no open redirects) |
@@ -146,7 +147,7 @@ Hooks (`utils/hooks/`): `useSession` (`can(permission)`), `useSyncResource` (SWR
 
 | Services (`services/`) | Stores (`stores/`) |
 |---|---|
-| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth), `instructions`, `clientFiles` (`uploadClientFile`: prepare → PUT to signed URL → confirm), `decisions` | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `KnowledgeTocStore` |
+| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth), `instructions`, `clientFiles` (`uploadClientFile`: prepare → PUT to signed URL → confirm), `decisions` | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `ClaudeCodeSetupStore` (this laptop's KB and working folders, browser only), `KnowledgeTocStore` |
 
 | Components | Contents |
 |---|---|
@@ -156,7 +157,7 @@ Hooks (`utils/hooks/`): `useSession` (`can(permission)`), `useSyncResource` (SWR
 | `welcome/`, `profile/` | Public home page for signed-out visitors (+ `HeroPreview`); the profile page (+ `PersonalApiKeysCard`: Claude Code keys, shown once, with setup commands) |
 | `knowledge/` | `browse/` (search, filters, product cards with images, collections, new article/collection), `collection/` (CollectionTree: outline-numbered, collapsed until opened), `reader/` (ArticleReader + ArticleToc: Learn-style tree with filter, In this section, outline), `editor/` |
 | `library/` | browse, reader (code snippet with copy, AssetDiagram), editor (+ `editor/diagram/`: palette, inspector, notes, `DiagramComponentsDialog`), `diagram/` (React Flow canvas, loaded client-only; `DiagramDownloadMenu` + `downloadDiagram`: PNG / JPG / PDF via html-to-image and jsPDF, loaded on demand) |
-| `clients/` | list, detail (overview/edit/delete), `tabs/` (knowledge, library, intakes, BRDs, instructions, builds & files, decision log), `workspace/` (UploadFilesDialog, BuildDialog, ClientFileTable, FileVersionsDialog, DecisionDialog) |
+| `clients/` | list, detail (overview/edit/delete), `tabs/` (knowledge, library, intakes, BRDs, instructions, builds & files, decision log), `workspace/` (UploadFilesDialog, BuildDialog, ClientFileTable, FileVersionsDialog, DecisionDialog, ClaudeCodeDialog: the header's "Claude Code" button for editors — key status, working-folder setup script, step prompts) |
 | `instructions/` | `InstructionsEditor` (one layer, versioned, history), `ProductInstructions` (general layer, or a client's on top of it), `ProductSwitcher` |
 | `intakes/` | list, new intake, `editor/` (questions by section, live guidance panel, generate BRDs) |
 | `brds/` | list, document view (print/download/copy), editor (body + milestones, regenerate) |

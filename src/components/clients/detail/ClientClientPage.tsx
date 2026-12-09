@@ -20,7 +20,15 @@ import ClientBrdsTab from '@/components/clients/tabs/ClientBrdsTab'
 import ClientInstructionsTab from '@/components/clients/tabs/ClientInstructionsTab'
 import ClientFilesTab from '@/components/clients/tabs/ClientFilesTab'
 import ClientDecisionsTab from '@/components/clients/tabs/ClientDecisionsTab'
-import navigationIcon, { DeleteIcon, EditIcon, ExternalLinkIcon, InfoIcon, PeopleIcon } from '@/configs/icons.config'
+import ClaudeCodeDialog from '@/components/clients/workspace/ClaudeCodeDialog'
+import navigationIcon, {
+    CodeIcon,
+    DeleteIcon,
+    EditIcon,
+    ExternalLinkIcon,
+    InfoIcon,
+    PeopleIcon,
+} from '@/configs/icons.config'
 import { clientsPath, getClientPath, type ClientTab } from '@/configs/app.config'
 import { useClientStore, useProductsStore } from '@/stores/AppStores'
 import useSession from '@/utils/hooks/useSession'
@@ -66,6 +74,7 @@ function ClientView({ client }: { client: Client }) {
     const searchParams = useSearchParams()
     const [editing, setEditing] = useState(false)
     const [confirmDelete, setConfirmDelete] = useState(false)
+    const [claudeCode, setClaudeCode] = useState(false)
 
     const tabs: ClientTab[] = [
         'overview',
@@ -140,6 +149,9 @@ function ClientView({ client }: { client: Client }) {
                 actions={
                     canManage && (
                         <>
+                            <Button size="sm" icon={<CodeIcon />} onClick={() => setClaudeCode(true)}>
+                                Claude Code
+                            </Button>
                             <Button size="sm" icon={<EditIcon />} onClick={startEditing} disabled={editing}>
                                 Edit client
                             </Button>
@@ -262,6 +274,7 @@ function ClientView({ client }: { client: Client }) {
                 )}
             </Tabs>
 
+            {canManage && claudeCode && <ClaudeCodeDialog client={client} onClose={() => setClaudeCode(false)} />}
             {canManage && (
                 <DeleteClientDialog client={client} isOpen={confirmDelete} onClose={() => setConfirmDelete(false)} />
             )}

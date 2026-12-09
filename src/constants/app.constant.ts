@@ -2,3 +2,6 @@
 export const USERS_PAGE_SIZE = 25
 export const AUDIT_PAGE_SIZE = 50
 export const XP_HISTORY_PAGE_SIZE = 25
+
+/** localStorage key for the folders the Claude Code panel remembers (stores/ClaudeCodeSetupStore) */
+export const CLAUDE_CODE_SETUP_STORAGE_KEY = 'kh-claude-code-setup'
