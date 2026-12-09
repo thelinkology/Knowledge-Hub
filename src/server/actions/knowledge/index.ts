@@ -15,7 +15,7 @@ import {
     type ArticleSummaryRow,
     type CollectionRow,
 } from './mappers'
-import { getPublishIssues } from '@/utils/articleValidation'
+import { getPublishIssues, splitByPublishReadiness } from '@/utils/articleValidation'
 import {
     MAX_ARTICLE_DEPTH,
     ancestorsOf,
@@ -42,7 +42,11 @@ import type {
     NewArticleInput,
     SaveArticleInput,
 } from '@/@types/knowledge/Article'
-import type { CollectionInput, KnowledgeCollection } from '@/@types/knowledge/KnowledgeCollection'
+import type {
+    CollectionInput,
+    KnowledgeCollection,
+    PublishCollectionResult,
+} from '@/@types/knowledge/KnowledgeCollection'
 import type { ArticleEditorData } from '@/@types/knowledge/ArticleEditor'
 import type { SearchQuery, SearchResult } from '@/@types/knowledge/Search'
 
@@ -266,6 +270,81 @@ export async function arrangeCollection(user: SessionUser, collectionId: string,
             await db.from('articles').update({ parent_id: item.parentId, position: item.position }).eq('id', item.id),
             'save the table of contents',
         )
+    }
+}
+
+const PUBLISH_PAGE = 500
+
+/**
+ * "Publish all" (administrators; the route checks `settings.manage`): publishes the collection and every draft
+ * article in it that passes the publish checklist, the same rules as publishing one article. Drafts that fail it
+ * stay drafts and are returned with the first thing missing; archived articles are left as they are. A
+ * re-import keeps these statuses (kbImport only adds new drafts).
+ */
+export async function publishCollection(user: SessionUser, collectionId: string): Promise<PublishCollectionResult> {
+    const collection = await findCollection(collectionId)
+    if (!collection) throw collectionNotFound()
+    const db = supabaseAdmin()
+
+    const drafts: { id: string; title: string; summary: string; body: string; published_at: string | null }[] = []
+    for (let from = 0; ; from += PUBLISH_PAGE) {
+        const page = unwrap(
+            await db
+                .from('articles')
+                .select('id, title, summary, body, published_at')
+                .eq('collection_id', collectionId)
+                .eq('status', 'draft')
+                .order('id')
+                .range(from, from + PUBLISH_PAGE - 1),
+            'load the drafts',
+        )
+        drafts.push(...page)
+        if (page.length < PUBLISH_PAGE) break
+    }
+    const { ready, notReady } = splitByPublishReadiness(drafts)
+
+    // First publication gets a date; an article published before and set back to draft keeps its first date.
+    // `status = draft` again in the filter: an article someone archived meanwhile stays archived.
+    const now = new Date().toISOString()
+    for (let i = 0; i < ready.length; i += 100) {
+        const ids = ready.slice(i, i + 100).map((a) => a.id)
+        check(
+            await db
+                .from('articles')
+                .update({ status: 'published', updated_by: user.id, published_at: now })
+                .in('id', ids)
+                .eq('status', 'draft')
+                .is('published_at', null),
+            'publish the articles',
+        )
+        check(
+            await db
+                .from('articles')
+                .update({ status: 'published', updated_by: user.id })
+                .in('id', ids)
+                .eq('status', 'draft'),
+            'publish the articles',
+        )
+    }
+
+    const collectionPublished = collection.status !== 'published'
+    if (collectionPublished) {
+        check(
+            await db.from('collections').update({ status: 'published' }).eq('id', collectionId),
+            'publish the collection',
+        )
+    }
+
+    await recordAudit(user, 'collection.published_all', 'collection', collectionId, {
+        title: collection.title,
+        published: ready.length,
+        skipped: notReady.length,
+        collectionPublished,
+    })
+    return {
+        published: ready.length,
+        collectionPublished,
+        skipped: notReady.map(({ item, reason }) => ({ id: item.id, title: item.title, reason })),
     }
 }
 

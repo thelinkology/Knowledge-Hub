@@ -25,6 +25,21 @@ export function getPublishIssues({ title, summary, body }: { title: string; summ
     return issues
 }
 
+/**
+ * Sorts articles for "Publish all": those that pass the publish checklist, and those that don't with the
+ * first thing missing (the same message the editor's checklist shows).
+ */
+export function splitByPublishReadiness<T extends { title: string; summary: string; body: string }>(items: T[]) {
+    const ready: T[] = []
+    const notReady: { item: T; reason: string }[] = []
+    for (const item of items) {
+        const issues = getPublishIssues(item)
+        if (issues.length) notReady.push({ item, reason: issues[0].message })
+        else ready.push(item)
+    }
+    return { ready, notReady }
+}
+
 /** A Heading 2 / Heading 3 of a document and the id MarkdownContent gives it */
 export interface OutlineHeading {
     level: 2 | 3

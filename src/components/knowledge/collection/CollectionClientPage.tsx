@@ -17,15 +17,21 @@ import { ProductTag, PublishStatusTag } from '@/components/shared/KnowledgeTags'
 import CollectionDialog from '@/components/knowledge/browse/CollectionDialog'
 import NewArticleDialog from '@/components/knowledge/browse/NewArticleDialog'
 import CollectionTree from './CollectionTree'
-import navigationIcon, { AddIcon, DeleteIcon, EditIcon, StartIcon } from '@/configs/icons.config'
-import { getArticlePath, getClientPath, knowledgePath } from '@/configs/app.config'
-import { apiArrangeCollection, apiDeleteCollection, type CollectionDetail } from '@/services/knowledge'
+import navigationIcon, { AddIcon, ApproveIcon, DeleteIcon, EditIcon, StartIcon } from '@/configs/icons.config'
+import { getArticleEditPath, getArticlePath, getClientPath, knowledgePath } from '@/configs/app.config'
+import {
+    apiArrangeCollection,
+    apiDeleteCollection,
+    apiPublishCollection,
+    type CollectionDetail,
+} from '@/services/knowledge'
 import { useCollectionStore, useProductsStore } from '@/stores/AppStores'
 import useSession from '@/utils/hooks/useSession'
 import { usePageBreadcrumbs } from '@/utils/hooks/useBreadcrumbs'
 import { applyArrangement, buildTree, flattenTree, type Placement } from '@/utils/articleTree'
 import { formatDate } from '@/utils/dates'
 import type { ArticleSummary } from '@/@types/knowledge/Article'
+import type { PublishCollectionResult } from '@/@types/knowledge/KnowledgeCollection'
 
 interface CollectionClientPageProps {
     collectionId: string
@@ -52,6 +58,7 @@ export default function CollectionClientPage({ collectionId }: CollectionClientP
 }
 
 const articleCount = (count: number) => (count === 1 ? '1 article' : `${count} articles`)
+const draftCount = (count: number) => (count === 1 ? '1 draft article' : `${count} draft articles`)
 
 function CollectionView({ collectionId, detail }: { collectionId: string; detail: CollectionDetail }) {
     const router = useRouter()
@@ -68,9 +75,39 @@ function CollectionView({ collectionId, detail }: { collectionId: string; detail
     const [deleting, setDeleting] = useState(false)
     const [arranging, setArranging] = useState(false)
     const [announcement, setAnnouncement] = useState('')
+    const [confirmPublish, setConfirmPublish] = useState(false)
+    const [publishing, setPublishing] = useState(false)
+    /** Drafts the last "Publish all" left as drafts, with the reason */
+    const [skipped, setSkipped] = useState<PublishCollectionResult['skipped']>([])
 
     const { collection, articles } = detail
     const first = useMemo(() => flattenTree(buildTree(articles))[0]?.item, [articles])
+    const drafts = articles.filter((a) => a.status === 'draft').length
+    // Administrators only (the server checks settings.manage); offered while something is left to publish
+    const canPublishAll = can('settings.manage') && (drafts > 0 || collection.status !== 'published')
+
+    const publishAll = async () => {
+        setPublishing(true)
+        try {
+            const result = await apiPublishCollection(collectionId)
+            setSkipped(result.skipped)
+            const parts = [
+                result.published ? `${articleCount(result.published)} published` : 'No articles published',
+                result.collectionPublished ? 'the collection is published' : '',
+                result.skipped.length ? `${result.skipped.length} still need work (listed on the page)` : '',
+            ].filter(Boolean)
+            toastSuccess(`${parts.join('; ')}.`)
+            setConfirmPublish(false)
+        } catch (e) {
+            toastError(
+                'Publishing didn’t finish. The list now shows what was published; try again to publish the rest.',
+                e,
+            )
+        } finally {
+            setPublishing(false)
+            await refresh()
+        }
+    }
 
     /** Shows a new arrangement at once, then saves it; rolls back (and says so) if it can't be saved */
     const arrange = async (arrangement: Placement[], message: string) => {
@@ -151,6 +188,11 @@ function CollectionView({ collectionId, detail }: { collectionId: string; detail
                     <Button size="sm" icon={<EditIcon />} onClick={() => setEditing(true)}>
                         Edit collection
                     </Button>
+                    {canPublishAll && (
+                        <Button size="sm" icon={<ApproveIcon />} onClick={() => setConfirmPublish(true)}>
+                            Publish all{drafts > 0 ? ` (${drafts})` : ''}
+                        </Button>
+                    )}
                     <Button size="sm" variant="plain" icon={<DeleteIcon />} onClick={() => setConfirmDelete(true)}>
                         Delete
                     </Button>
@@ -170,6 +212,29 @@ function CollectionView({ collectionId, detail }: { collectionId: string; detail
                     {collection.status === 'archived'
                         ? 'This collection is archived: it’s hidden from browsing. Edit it to publish it again.'
                         : 'This collection is a draft, so only editors can see it. Edit it and set it to Published when it’s ready.'}
+                </Alert>
+            )}
+
+            {skipped.length > 0 && (
+                <Alert showIcon closable type="warning" className="mb-4" onClose={() => setSkipped([])}>
+                    <p>
+                        {skipped.length === 1
+                            ? '1 article is still a draft: it doesn’t pass the publish checklist yet.'
+                            : `${skipped.length} articles are still drafts: they don’t pass the publish checklist yet.`}{' '}
+                        {collection.locked
+                            ? 'Fix them in the knowledge base files and import again, then publish.'
+                            : 'Open each one, fix what’s missing and publish it.'}
+                    </p>
+                    <ul className="mt-2 list-disc space-y-1 pl-5">
+                        {skipped.map((s) => (
+                            <li key={s.id}>
+                                <Link href={getArticleEditPath(s.id)} className="font-semibold hover:underline">
+                                    {s.title || 'Untitled'}
+                                </Link>
+                                : {s.reason}
+                            </li>
+                        ))}
+                    </ul>
                 </Alert>
             )}
 
@@ -244,6 +309,28 @@ function CollectionView({ collectionId, detail }: { collectionId: string; detail
                 The collection and its reading order are deleted. This can’t be undone. Its{' '}
                 {articleCount(articles.length)} are kept and can still be found, just no longer grouped (sub-articles
                 become separate articles).
+            </ConfirmDialog>
+            <ConfirmDialog
+                isOpen={confirmPublish}
+                onClose={() => setConfirmPublish(false)}
+                type="warning"
+                title="Publish this collection?"
+                confirmText="Publish all"
+                onConfirm={() => void publishAll()}
+                loading={publishing}
+            >
+                <p>
+                    Publishes the {draftCount(drafts)}
+                    {collection.status !== 'published' ? ' and the collection itself' : ''}.{' '}
+                    {collection.clientId
+                        ? `People assigned to ${collection.clientName ?? 'this client'}, editors and Copilot Studio keys for this client can then read them.`
+                        : 'Everyone who signs in and every Copilot Studio key can then read them.'}
+                </p>
+                <p className="mt-2">
+                    Articles that don’t pass the publish checklist (a summary, enough content, alt text on images) stay
+                    drafts and are listed afterwards. Archived articles aren’t changed. You can unpublish any article
+                    from its editor.
+                </p>
             </ConfirmDialog>
         </div>
     )

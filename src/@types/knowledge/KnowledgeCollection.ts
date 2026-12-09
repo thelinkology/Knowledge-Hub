@@ -29,6 +29,16 @@ export const CollectionSchema = z.object({
 })
 export type CollectionInput = z.infer<typeof CollectionSchema>
 
+/** POST /api/collections/[collectionId]/publish ("Publish all", administrators): what was published */
+export interface PublishCollectionResult {
+    /** Draft articles published */
+    published: number
+    /** The collection itself was a draft (or archived) and is now published */
+    collectionPublished: boolean
+    /** Drafts that fail the publish checklist and stay drafts, with the first thing missing */
+    skipped: { id: string; title: string; reason: string }[]
+}
+
 /** PUT /api/collections/[collectionId]/tree — where each article sits (parent and position among its siblings) */
 export const ArrangeCollectionSchema = z.object({
     items: z

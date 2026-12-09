@@ -15,6 +15,7 @@ import type {
     ArrangeCollectionInput,
     CollectionInput,
     KnowledgeCollection,
+    PublishCollectionResult,
 } from '@/@types/knowledge/KnowledgeCollection'
 import type { SearchQuery, SearchResult } from '@/@types/knowledge/Search'
 import type { PublishStatus } from '@/@types/shared/PublishStatusOptions'
@@ -155,6 +156,10 @@ export const apiUpdateCollection = async (collectionId: string, input: Collectio
 
 export const apiDeleteCollection = (collectionId: string) =>
     api.fetchJson<void>({ method: 'delete', url: getCollectionUrl(collectionId) })
+
+/** "Publish all" (administrators): the collection and its draft articles that pass the checklist */
+export const apiPublishCollection = (collectionId: string) =>
+    api.fetchJson<PublishCollectionResult>({ method: 'post', url: `${getCollectionUrl(collectionId)}/publish` })
 
 /** Saves the table of contents (each article's parent and position among its siblings) */
 export const apiArrangeCollection = (collectionId: string, items: ArrangeCollectionInput['items']) =>
