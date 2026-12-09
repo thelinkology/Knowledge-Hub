@@ -25,6 +25,7 @@ const input = (overrides: Partial<WorkspaceContextInput> = {}): WorkspaceContext
     files: [],
     decisionLog: '# Decision log: Contoso\n\n| ID |\n|---|\n',
     apiBase: 'https://hub.example.com/api/v1/clients/contoso',
+    kbUrl: 'https://hub.example.com/api/v1/knowledge/kb/acterys',
     ...overrides,
 })
 

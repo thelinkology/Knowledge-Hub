@@ -21,7 +21,9 @@ import {
     cleanWindowsPath,
     composeClaudeCodePrompts,
     composeClaudeMd,
+    composeKbSyncScript,
     composeSetupScript,
+    KB_SYNC_FILE,
     workFolderOf,
     type ClaudeCodeSetupInput,
 } from '@/utils/claudeCodeSetup'
@@ -83,19 +85,16 @@ export default function ClaudeCodeDialog({ client, onClose }: ClaudeCodeDialogPr
     const products = useProductsStore((s) => s.data)
     const [pickedProduct, setPickedProduct] = useState<string | null>(null)
     const [tab, setTab] = useState('setup')
-    const kbFolders = useClaudeCodeSetupStore((s) => s.kbFolders)
     const workRoot = useClaudeCodeSetupStore((s) => s.workRoot)
-    const setKbFolder = useClaudeCodeSetupStore((s) => s.setKbFolder)
     const setWorkRoot = useClaudeCodeSetupStore((s) => s.setWorkRoot)
 
-    // The folders are remembered in this browser; load them once the panel is open
+    // The folder is remembered in this browser; load it once the panel is open
     useEffect(() => {
         void useClaudeCodeSetupStore.persist.rehydrate()
     }, [])
 
     const clientProducts = (products ?? []).filter((p) => client.productIds.includes(p.id))
     const product = clientProducts.find((p) => p.id === pickedProduct) ?? clientProducts[0]
-    const kbFolder = product ? (kbFolders[product.code] ?? '') : ''
 
     const input: ClaudeCodeSetupInput | null = product
         ? {
@@ -104,18 +103,18 @@ export default function ClaudeCodeDialog({ client, onClose }: ClaudeCodeDialogPr
               productCode: product.code,
               productName: product.name,
               apiBase: `${window.location.origin}${agentApiBasePath}`,
-              kbFolder,
               workRoot,
           }
         : null
-    const ready = !!input && !!cleanWindowsPath(kbFolder) && !!cleanWindowsPath(workRoot)
+    const ready = !!input && !!cleanWindowsPath(workRoot)
 
     return (
         <Dialog isOpen onClose={onClose} onRequestClose={onClose} width={860}>
             <h5 className="mb-1">Work on {client.name} with Claude Code</h5>
             <p className="mb-4 text-sm text-gray-600 dark:text-gray-300">
-                Claude Code reads this client’s instructions, builds and decisions from the hub and files its work back
-                here, as you. Set up once per laptop, then use the prompts in order.
+                Claude Code works from the hub only: this client’s instructions, builds and decisions, and the product’s
+                knowledge base. It files its work back here, as you. Set up once per laptop, then use the prompts in
+                order.
             </p>
 
             {!products ? (
@@ -140,25 +139,13 @@ export default function ClaudeCodeDialog({ client, onClose }: ClaudeCodeDialogPr
 
                                 <h6 className="mt-6 mb-1">2. This client’s working folder</h6>
                                 <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
-                                    Once per laptop, and again whenever the knowledge base changes: the script copies
-                                    the {product.name} knowledge base into the folder, writes its CLAUDE.md and opens it
-                                    in VS Code. Paste it into PowerShell. The folders are remembered in this browser
-                                    only.
+                                    Once per laptop: paste the script into PowerShell. It writes the folder’s CLAUDE.md
+                                    and {KB_SYNC_FILE}, copies the {product.name} knowledge base from the hub into kb/,
+                                    and opens the folder in VS Code. After that Claude Code refreshes kb/ from the hub
+                                    at the start of every session: nothing is synced from SharePoint. The folder is
+                                    remembered in this browser only.
                                 </p>
                                 <div className="grid gap-x-4 md:grid-cols-2">
-                                    <FormItem
-                                        label={`Your synced ${product.name} knowledge base`}
-                                        htmlFor={`${ids}-kb`}
-                                    >
-                                        <Input
-                                            id={`${ids}-kb`}
-                                            value={kbFolder}
-                                            onChange={(e) => setKbFolder(product.code, e.target.value)}
-                                            placeholder="e.g. C:\Users\you\KINETIQ\Acterys knowledge base"
-                                            autoComplete="off"
-                                            spellCheck={false}
-                                        />
-                                    </FormItem>
                                     <FormItem label="Client working folders go in" htmlFor={`${ids}-work`}>
                                         <Input
                                             id={`${ids}-work`}
@@ -179,7 +166,7 @@ export default function ClaudeCodeDialog({ client, onClose }: ClaudeCodeDialogPr
                                             what="the setup script"
                                             multiline
                                         />
-                                        <div className="mt-2 flex justify-end">
+                                        <div className="mt-2 flex justify-end gap-2">
                                             <Button
                                                 size="xs"
                                                 icon={<DownloadIcon />}
@@ -189,11 +176,20 @@ export default function ClaudeCodeDialog({ client, onClose }: ClaudeCodeDialogPr
                                             >
                                                 Download CLAUDE.md only
                                             </Button>
+                                            <Button
+                                                size="xs"
+                                                icon={<DownloadIcon />}
+                                                onClick={() =>
+                                                    saveText(composeKbSyncScript(input), KB_SYNC_FILE, 'text/x-python')
+                                                }
+                                            >
+                                                Download {KB_SYNC_FILE} only
+                                            </Button>
                                         </div>
                                     </>
                                 ) : (
                                     <p className="text-sm text-gray-500">
-                                        Type where the knowledge base is synced on your laptop to get the script.
+                                        Type where client working folders go on your laptop to get the script.
                                     </p>
                                 )}
 

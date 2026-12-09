@@ -44,6 +44,8 @@ export interface WorkspaceContextInput {
     decisionLog: string
     /** This client's workspace endpoints, e.g. https://hub.example.com/api/v1/clients/contoso */
     apiBase: string
+    /** The product knowledge base's files, e.g. https://hub.example.com/api/v1/knowledge/kb/acterys */
+    kbUrl: string
 }
 
 /** The newest build, by when it was made (so v100 comes after v99) */
@@ -132,13 +134,13 @@ export function composeWorkspaceContextMarkdown(input: WorkspaceContextInput) {
         '',
         demoteHeadings(input.decisionLog.trimEnd()),
         '',
-        ...apiHelp(input.apiBase),
+        ...apiHelp(input.apiBase, input.kbUrl),
     ]
     return `${lines.join('\n')}\n`
 }
 
 /** How to act on this workspace through the API (personal key in `x-api-key`, JSON bodies) */
-const apiHelp = (base: string) => [
+const apiHelp = (base: string, kbUrl: string) => [
     '## Working through the API',
     '',
     `Send your key in the \`x-api-key\` header. Base: \`${base}\``,
@@ -156,6 +158,8 @@ const apiHelp = (base: string) => [
     '| Read the decision log | `GET /decisions` | |',
     '| Record a decision | `POST /decisions` | `{ "title": "…", "details": "…", "decidedBy": "<a role, not a name>", "decidedOn": "YYYY-MM-DD" or null, "source": "…", "status": "agreed", "buildId": null, "expectedVersion": null }` |',
     '| Change a decision | `PUT /decisions/<decisionId>` | the same, with `expectedVersion` = its current version |',
+    '',
+    `The product knowledge base comes from the hub too: \`python kb_sync.py\` in the working folder copies it into kb/ (\`GET ${kbUrl}\` lists every file with its SHA-256, a download link and the KB revision to record in BUILD_MANIFEST.md). Not there? Search the hub: \`GET ${kbUrl.replace(/\/kb\/[^/]+$/, '/search')}?q=<words>&product=<code>\`. Never read the knowledge base from anywhere else.`,
     '',
     'Build files go at the top level (BUILD_MANIFEST.md) or in scripts/, pbip/, docs/ or tests/; project files in docs/ or sync/. Every upload is checked: no secrets (passwords live only in Key Vault), no `.pbi/cache.abf` or `localSettings.json` in PBIP zips, browser traces (.har) only in sync/. Uploading to an existing path adds a version; delivered builds are frozen.',
 ]

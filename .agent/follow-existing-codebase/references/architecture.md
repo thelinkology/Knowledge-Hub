@@ -29,6 +29,7 @@ app/(portal)/x/page.tsx (server) ─► server/actions/* (first load + requirePa
        └─ useSyncResource → store (stores/*) → components read with selectors
 Agent:  Copilot Studio ─► app/api/v1/* ─► agentHandler (API key, rate limit) ─► server/actions/integrations/agent.ts
 Claude Code (personal key) ─► app/api/v1/clients/[client]/* ─► agentWorkspaceHandler (runs as the key's owner) ─► same actions as the web UI
+Claude Code kb_sync.py ─► GET app/api/v1/knowledge/kb/[product] (manifest + signed links) ─► client working folder kb/ (the hub is the only KB source)
 ```
 
 ---
@@ -46,6 +47,7 @@ Claude Code (personal key) ─► app/api/v1/clients/[client]/* ─► agentWork
 | `20261208000100_client_workspace.sql` | Client workspace: `agent_instructions` (+ revisions; general per product, plus per client), `client_builds`, `client_files` + `client_file_versions` (bucket `client-files`, one folder per client), `client_decisions` (+ revisions); `save_agent_instructions`, `add_client_file_version`, `save_client_decision`; editors read, nobody in the browser writes |
 | `20261208000200_personal_api_keys.sql` | `api_keys.owner_id`: personal keys (Claude Code) that act as their owner on client workspaces; never revealable, always all clients; deleted with the person |
 | `20261208000300_kb_import.sql` | Imported product knowledge bases: `collections.locked` + `collections.source` (product code, one per product), `articles.source_path` / `library_assets.source_path` (the file it came from; unique per collection / product) |
+| `20261209000100_kb_files.sql` | `kb_files` + private `kb-files` bucket: a product KB file for file, exactly as imported (any type; bytes at `<product id>/<sha256>`), replaced as a whole by each import in one transaction (`replace_kb_files`, service role only); server-only (no RLS read). What Claude Code copies into `kb/` |
 
 | Table | Notes |
 |---|---|
@@ -58,6 +60,7 @@ Claude Code (personal key) ─► app/api/v1/clients/[client]/* ─► agentWork
 | `library_assets` | kind, `diagram` jsonb (reference architectures: views of nodes, edges, notes — @types/library/Diagram.ts; a node's `kind` = a `diagram_components` code), Markdown body, `url` (https), `code` + language, status, `search` tsvector |
 | `diagram_components` | code (fixed), name, description, colour key, icon key, `image_url`, position; read by any signed-in user, written by the server only. Deleting a type leaves diagrams untouched: its nodes show a generic “Component” look |
 | `knowledge_media` | uploaded images (private bucket, served by `/api/media/[id]`) |
+| `kb_files` | product KB files as imported: `path` (unique per product), `sha256`, `size_bytes`, `content_kind` — server-only |
 | `intake_questions` | key, section, type, options, required, product scope, position, active |
 | `intake_rules` | kind gotcha/best_practice, match all/any, conditions jsonb, guidance, show_to_customer, linked article/asset ids |
 | `intakes` | client, products in scope, `answers` jsonb, notes, status |
@@ -95,7 +98,7 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `actions/users` | `getUsers`, `getPeople`, `setUserRole`, `inviteUser` (emailed invitation or admin-set password), `sendUserSignInLink`, `deleteUserAccount`, `getMyProfile`, `updateProfile` |
 | `actions/products` | `getProducts` (cached), `createProduct`, `updateProduct`, `knownProductIds`, `parseMilestones` |
 | `actions/clients` | `getClients`, `getClientOptions`, `getClient(id, viewer)`, `createClient`, `updateClient`, `deleteClient`, `assertClientExists` |
-| `actions/knowledge` | collections CRUD + `arrangeCollection` (sub-article tree); `getArticles`, `getArticleView`, `getArticleEditor`, `createArticle`, `saveArticle`, `setArticleStatus`, `publishCollection` ("Publish all", administrators: the collection + its drafts that pass the checklist; the rest returned with the reason; audited), `deleteArticle`, revisions + restore; `searchKnowledge`. Locked collections (imported KBs): writes need `settings.manage` (`assertUnlocked`). `kbImport.ts`: `importKbFile` (one file: article / script / skipped; drafts; re-import = new version; secrets refused), `findKbSourceHref` |
+| `actions/knowledge` | collections CRUD + `arrangeCollection` (sub-article tree); `getArticles`, `getArticleView`, `getArticleEditor`, `createArticle`, `saveArticle`, `setArticleStatus`, `publishCollection` ("Publish all", administrators: the collection + its drafts that pass the checklist; the rest returned with the reason; audited), `deleteArticle`, revisions + restore; `searchKnowledge`. Locked collections (imported KBs): writes need `settings.manage` (`assertUnlocked`). `kbImport.ts`: `importKbFile` (one file: article / script / skipped; drafts; re-import = new version; secrets refused), `findKbSourceHref`. `kbFiles.ts`: `prepareKbFilesImport` / `commitKbFilesImport` (the whole KB's files: upload links for new content, bytes read back and checked by `inspectUpload`, missing files removed in one `replace_kb_files` call, audited), `agentGetKbManifest` (personal keys: every file + 15-minute signed links + revision) |
 | `actions/library` | `getAssets`, `getAsset`, `getAssetEditor`, `createAsset`, `saveAsset`, `deleteAsset` (imported scripts — `source_path` set — need `settings.manage`) |
 | `actions/diagramComponents` | `getDiagramComponents` (cached), `createDiagramComponent`, `updateDiagramComponent`, `deleteDiagramComponent` (knowledge.manage, audited) |
 | `actions/intake` | questions + rules admin CRUD (with key/usage safeguards), `getIntakes`, `getIntakeEditor`, `createIntake`, `saveIntake`, `deleteIntake` |
@@ -130,7 +133,8 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `clientFiles.ts` | Client folder rules: `normalizeFilePath`, `checkFileLocation` (build: scripts/ pbip/ docs/ tests/ or top level; project: docs/ sync/; HAR only in sync/; no cache.abf / localSettings.json), `nextBuildTag`, `clientFileStoragePath`, `toSafeSegment`, `formatBytes`; upload checks: `scanForSecrets` (passwords, keys, tokens; placeholders ignored; never returns values), `readZipEntries`, `inspectUpload` (text and zipped text; server passes `inflate`) |
 | `decisionLog.ts` | `decisionCode` (D-001), `composeDecisionLogMarkdown` (decision_log.md export) |
 | `workspaceContext.ts` | `composeWorkspaceContextMarkdown` (instructions general → client, builds, latest build files, project files, decision log, API help), `latestBuild`, `demoteHeadings` (code-fence aware) |
-| `claudeCodeSetup.ts` | The client page's Claude Code panel: `composeSetupScript` (PowerShell: copy the product KB into the client's working folder, write CLAUDE.md, open VS Code; single-quoted paths, names kept on one line), `composeClaudeMd`, `composeClaudeCodePrompts` (the build loop, in order). Never holds a key |
+| `claudeCodeSetup.ts` | The client page's Claude Code panel: `composeSetupScript` (PowerShell: write CLAUDE.md and kb_sync.py, sync kb/ from the hub, open VS Code; a kb/ not from the hub is moved aside; single-quoted paths, names kept on one line), `composeClaudeMd` (the hub is the only source), `composeKbSyncScript` (kb_sync.py: stdlib Python, only changed files, SHA-256 checked, local edits put back, revision in kb/.hub_manifest.json), `composeClaudeCodePrompts` (the build loop, in order). Never holds a key |
+| `kbFiles.ts` | KB files as imported: `kbFileProblem`, `kbFileStoragePath`, `planKbImport` (added / changed / removed / unchanged), `kbRevisionSource` + `shortKbRevision` (the KB revision builds record) |
 | `kbImport.ts` | KB import rules: `classifyKbFile` (Markdown → article, scripts → library, size limits), `parseKbMarkdown` (front matter / heading title, prose summary, kind), `parseKbScript`, `rewriteKbLinks` → `kbSourceHref`, `kbFolderChain` / `kbFolderDraft` (folders = table of contents), `kbTags` |
 | `clientScope.ts` | `ClientScope` (`null` = every client), `inClientScope`, `clientScopeFilter`, `searchClientIds` — viewer and API-key client scoping |
 | `returnTo.ts` | `isSafeReturnPath` / `safeReturnPath` (post-sign-in redirects, no open redirects) |
@@ -147,7 +151,7 @@ Hooks (`utils/hooks/`): `useSession` (`can(permission)`), `useSyncResource` (SWR
 
 | Services (`services/`) | Stores (`stores/`) |
 |---|---|
-| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth), `instructions`, `clientFiles` (`uploadClientFile`: prepare → PUT to signed URL → confirm), `decisions` | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `ClaudeCodeSetupStore` (this laptop's KB and working folders, browser only), `KnowledgeTocStore` |
+| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth), `instructions`, `clientFiles` (`uploadClientFile`: prepare → PUT to signed URL → confirm), `decisions` | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `ClaudeCodeSetupStore` (this laptop's working folder root, browser only), `KnowledgeTocStore` |
 
 | Components | Contents |
 |---|---|
@@ -205,6 +209,6 @@ trigger, RLS, `save_article` versioning and `search_knowledge` scoping; `clientA
 scoping; `articleTree.test.ts` the sub-article tree checks; `diagramComponents.test.ts`; `sampleData.test.ts` seed data;
 `clientWorkspace.test.ts` instructions versioning, file versions / frozen builds / safe paths, decision numbering and
 revisions, and that client viewers see none of a client's workspace; `clientAccess.test.ts` also personal keys;
-`kbImport.test.ts` imported-KB keys and path checks.
+`kbImport.test.ts` imported-KB keys and path checks; `kbFiles.test.ts` KB files (one per path, safe paths, server-only).
 
-Import a product KB (administrator's personal key): `KH_API=https://<hub>/api/v1 KH_API_KEY=kh_… node scripts/import-kb.mjs <folder> --product=acterys [--dry-run]`.
+Import a product KB (administrator's personal key): `KH_API=https://<hub>/api/v1 KH_API_KEY=kh_… node scripts/import-kb.mjs <folder> --product=acterys [--dry-run]`. It makes the articles / library scripts, then replaces the hub's copy of the files (`POST /knowledge/kb/<product>/prepare` → PUT new content → `POST /knowledge/kb/<product>`). Consultants never read the KB from anywhere else.

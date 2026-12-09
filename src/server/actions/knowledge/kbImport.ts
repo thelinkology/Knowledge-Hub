@@ -180,7 +180,10 @@ async function importArticle(
     const parsed = parseKbMarkdown(path, content)
     const draft = { ...parsed, body: rewriteKbLinks(parsed.body, path, product.code) }
     if (draft.body.length > KB_ARTICLE_MAX_BODY) {
-        return skipped(path, 'Too long for an article (200,000 characters). Split it, or keep it in SharePoint.')
+        return skipped(
+            path,
+            'No article: too long (200,000 characters). Claude Code still gets the file; split it to make it readable in the hub.',
+        )
     }
     const collectionId = await kbCollection(admin, product, !dryRun)
     const parentId = await folderParent(admin, collectionId, product, path, !dryRun)

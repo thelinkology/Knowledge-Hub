@@ -27,7 +27,7 @@ describe('classifyKbFile', () => {
         expect(classifyKbFile('solutions/x/dictionary/measures.md', 218_000)).toMatchObject({ type: 'skip' })
         expect(classifyKbFile('tools/samples/bg.png', 10)).toEqual({
             type: 'skip',
-            reason: 'Not imported (.png): only Markdown and scripts are.',
+            reason: 'No article or script (.png): only Markdown and scripts become those. Claude Code still gets the file.',
         })
         expect(classifyKbFile('report/.pbi/cache.abf', 10)).toMatchObject({ type: 'skip' })
         expect(classifyKbFile('report/.pbi/localSettings.json', 10)).toMatchObject({ type: 'skip' })

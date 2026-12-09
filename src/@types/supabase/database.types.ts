@@ -1202,6 +1202,57 @@ export type Database = {
                     },
                 ]
             }
+            kb_files: {
+                Row: {
+                    id: string
+                    product_id: string
+                    path: string
+                    sha256: string
+                    size_bytes: number
+                    content_kind: string
+                    imported_by: string | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    product_id: string
+                    path: string
+                    sha256: string
+                    size_bytes: number
+                    content_kind?: string
+                    imported_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    product_id?: string
+                    path?: string
+                    sha256?: string
+                    size_bytes?: number
+                    content_kind?: string
+                    imported_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'kb_files_imported_by_fkey'
+                        columns: ['imported_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'kb_files_product_id_fkey'
+                        columns: ['product_id']
+                        isOneToOne: false
+                        referencedRelation: 'products'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             knowledge_media: {
                 Row: {
                     id: string
@@ -1456,6 +1507,10 @@ export type Database = {
             is_editor: {
                 Args: never
                 Returns: boolean
+            }
+            replace_kb_files: {
+                Args: { p_product_id: string; p_files: Json; p_imported_by: string }
+                Returns: Json
             }
             save_agent_instructions: {
                 Args: {

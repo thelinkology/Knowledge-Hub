@@ -169,3 +169,31 @@ export interface AgentFileDownload {
     version: number
     expiresInSeconds: number
 }
+
+// ── Product knowledge base files (personal keys only: what Claude Code copies into kb/) ───────────────
+
+/** GET /api/v1/knowledge/kb/{product}: every file of the product's knowledge base, as imported */
+export interface AgentKbManifest {
+    product: AgentProductRef
+    /** Changes whenever any file does (12 hex characters): record it in BUILD_MANIFEST.md */
+    revision: string
+    /** When the newest file was imported */
+    importedAt: string
+    fileCount: number
+    totalBytes: number
+    /** How long the download links last */
+    expiresInSeconds: number
+    files: AgentKbFile[]
+}
+
+export interface AgentKbFile {
+    /** "tools/gl/gen_v2_sql.py" */
+    path: string
+    sha256: string
+    sizeBytes: number
+    updatedAt: string
+    /** A signed link to the file's bytes; needs no API key */
+    downloadUrl: string
+    /** Its page in the hub (the article or library script made from it), or null */
+    url: string | null
+}

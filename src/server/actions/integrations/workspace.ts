@@ -68,6 +68,7 @@ export async function agentGetWorkspaceContext(
         files: workspace.files.filter((f) => !f.deletedAt),
         decisionLog: composeDecisionLogMarkdown(client.name, decisions, new Date().toISOString().slice(0, 10)),
         apiBase: `${origin}${agentApiBasePath}/clients/${client.slug}`,
+        kbUrl: `${origin}${agentApiBasePath}/knowledge/kb/${product.code}`,
     })
 
     return {

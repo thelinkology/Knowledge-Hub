@@ -94,3 +94,59 @@ export async function getClientFileDownloadUrl(path: string, fileName: string) {
     }
     return data.signedUrl
 }
+
+/**
+ * Product knowledge bases, file for file as imported (migration 20261209000100), in the private 'kb-files'
+ * bucket at <product id>/<sha256> (utils/kbFiles): the same content is one object, so a path that keeps its
+ * content keeps its object.
+ */
+export const KB_FILES_BUCKET = 'kb-files'
+/** A knowledge base sync downloads a few hundred files, so its links last a quarter of an hour */
+export const KB_FILE_URL_SECONDS = 15 * 60
+
+/** An upload URL for an import. Overwrites: an object's content is its name, so a re-upload changes nothing */
+export async function createKbFileUploadUrl(path: string) {
+    const { data, error } = await supabaseAdmin()
+        .storage.from(KB_FILES_BUCKET)
+        .createSignedUploadUrl(path, { upsert: true })
+    if (error || !data) {
+        console.error('[storage] kb file upload url', error)
+        throw new ServiceUnavailableError('Uploads aren’t available right now. Please try again.', 'UPLOAD_FAILED')
+    }
+    return data.signedUrl
+}
+
+/** The stored bytes, or null if they aren't there */
+export async function downloadKbFile(path: string): Promise<Uint8Array | null> {
+    const { data, error } = await supabaseAdmin().storage.from(KB_FILES_BUCKET).download(path)
+    if (error || !data) return null
+    return new Uint8Array(await data.arrayBuffer())
+}
+
+export async function removeKbFiles(paths: string[]) {
+    for (let i = 0; i < paths.length; i += 1000) {
+        const { error } = await supabaseAdmin()
+            .storage.from(KB_FILES_BUCKET)
+            .remove(paths.slice(i, i + 1000))
+        if (error) console.error('[storage] remove kb files', error)
+    }
+}
+
+/** Short-lived download links (always attachments) for many objects at once: object path → link */
+export async function getKbFileDownloadUrls(paths: string[]): Promise<Map<string, string>> {
+    const links = new Map<string, string>()
+    for (let i = 0; i < paths.length; i += 1000) {
+        const { data, error } = await supabaseAdmin()
+            .storage.from(KB_FILES_BUCKET)
+            .createSignedUrls(paths.slice(i, i + 1000), KB_FILE_URL_SECONDS, { download: true })
+        if (error || !data) {
+            console.error('[storage] kb file urls', error)
+            throw new ServiceUnavailableError(
+                'The knowledge base can’t be downloaded right now. Please try again.',
+                'FILE_FAILED',
+            )
+        }
+        for (const item of data) if (item.path && item.signedUrl) links.set(item.path, item.signedUrl)
+    }
+    return links
+}

@@ -38,18 +38,21 @@ const IGNORED = [
     /(^|\/)\.DS_Store$/,
 ]
 
+/** Tooling, caches and PBIP local files: never part of an imported knowledge base */
+export const isKbToolingPath = (path: string) => IGNORED.some((pattern) => pattern.test(path))
+
 export type KbFileClass =
     { type: 'article' } | { type: 'asset'; codeLanguage: string } | { type: 'skip'; reason: string }
 
 /** What a file becomes, by its path and size (the server checks the content again) */
 export function classifyKbFile(path: string, sizeBytes: number): KbFileClass {
-    if (IGNORED.some((pattern) => pattern.test(path))) return { type: 'skip', reason: 'Tooling or local file.' }
+    if (isKbToolingPath(path)) return { type: 'skip', reason: 'Tooling or local file.' }
     const ext = extensionOf(path)
     if (ext === 'md') {
         return sizeBytes > KB_ARTICLE_MAX_BODY
             ? {
                   type: 'skip',
-                  reason: 'Too long for an article (200,000 characters). Split it, or keep it in SharePoint.',
+                  reason: 'No article: too long (200,000 characters). Claude Code still gets the file; split it to make it readable in the hub.',
               }
             : { type: 'article' }
     }
@@ -58,11 +61,14 @@ export function classifyKbFile(path: string, sizeBytes: number): KbFileClass {
         return sizeBytes > KB_ASSET_MAX_CODE
             ? {
                   type: 'skip',
-                  reason: 'Too long for a library script (100,000 characters). Keep it in SharePoint.',
+                  reason: 'No library script: too long (100,000 characters). Claude Code still gets the file.',
               }
             : { type: 'asset', codeLanguage }
     }
-    return { type: 'skip', reason: `Not imported (.${ext || 'no extension'}): only Markdown and scripts are.` }
+    return {
+        type: 'skip',
+        reason: `No article or script (.${ext || 'no extension'}): only Markdown and scripts become those. Claude Code still gets the file.`,
+    }
 }
 
 // ── Paths and titles ──────────────────────────────────────────────────────────────────────────────
