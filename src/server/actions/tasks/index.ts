@@ -1,0 +1,247 @@
+import 'server-only'
+import { supabaseAdmin } from '@/server/data/supabase/admin'
+import { check, toAppError, unwrap, unwrapMaybe } from '@/server/data/supabase/errors'
+import { recordAudit } from '@/server/actions/audit'
+import { findClient } from '@/server/actions/clients'
+import { DataError, ForbiddenError, NotFoundError } from '@/@types/errors'
+import { taskCode } from '@/utils/taskBoard'
+import type { SessionUser } from '@/@types/auth/SessionUser'
+import type {
+    AddTaskCommentInput,
+    ClientTask,
+    MoveTaskInput,
+    SaveTaskInput,
+    TaskComment,
+    TaskKind,
+    TaskPriority,
+    TaskStatus,
+} from '@/@types/tasks/ClientTask'
+
+/*
+ * The client task board. Numbers, positions and assignees change in SQL (save_client_task, move_client_task),
+ * one writer per client at a time. Comments are added by anyone who may edit the client and removed by their
+ * author or an administrator. Callers have checked `clients.read` (reads) or `clients.manage` (writes).
+ */
+
+const SELECT =
+    'id, number, title, details, status, kind, priority, due_on, build_id, position, updated_at, build:client_builds(tag), updater:profiles!client_tasks_updated_by_fkey(display_name), assignees:client_task_assignees(user_id, profile:profiles(display_name)), comments:client_task_comments(count)'
+
+interface TaskRow {
+    id: string
+    number: number
+    title: string
+    details: string
+    status: TaskStatus
+    kind: TaskKind
+    priority: TaskPriority
+    due_on: string | null
+    build_id: string | null
+    position: number
+    updated_at: string
+    build: { tag: string } | null
+    updater: { display_name: string } | null
+    assignees: { user_id: string; profile: { display_name: string } | null }[]
+    comments: { count: number }[]
+}
+
+const mapTask = (row: TaskRow): ClientTask => ({
+    id: row.id,
+    number: row.number,
+    code: taskCode(row.number),
+    title: row.title,
+    details: row.details,
+    status: row.status,
+    kind: row.kind,
+    priority: row.priority,
+    dueOn: row.due_on,
+    buildId: row.build_id,
+    buildTag: row.build?.tag ?? null,
+    position: row.position,
+    assignees: row.assignees
+        .map((a) => ({ id: a.user_id, name: a.profile?.display_name ?? 'Unknown' }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    commentCount: row.comments[0]?.count ?? 0,
+    updatedAt: new Date(row.updated_at),
+    updatedByName: row.updater?.display_name ?? null,
+})
+
+async function assertClient(clientId: string) {
+    if (!(await findClient(clientId))) throw new NotFoundError('That client doesn’t exist.', 'CLIENT_NOT_FOUND')
+}
+
+async function loadTask(clientId: string, taskId: string): Promise<ClientTask> {
+    const row = unwrapMaybe(
+        await supabaseAdmin()
+            .from('client_tasks')
+            .select(SELECT)
+            .eq('id', taskId)
+            .eq('client_id', clientId)
+            .maybeSingle(),
+        'load the task',
+    )
+    if (!row) throw new NotFoundError('That task doesn’t exist any more. Reload the board.', 'TASK_NOT_FOUND')
+    return mapTask(row as unknown as TaskRow)
+}
+
+/** The build must be this client's, and assignees people who work on clients (editors and administrators) */
+async function assertReferences(clientId: string, input: SaveTaskInput) {
+    const db = supabaseAdmin()
+    if (input.buildId) {
+        const build = unwrapMaybe(
+            await db.from('client_builds').select('id').eq('id', input.buildId).eq('client_id', clientId).maybeSingle(),
+            'find the build',
+        )
+        if (!build) throw new DataError('That build doesn’t exist for this client.', 'BUILD_NOT_FOUND')
+    }
+    const wanted = [...new Set(input.assigneeIds)]
+    if (wanted.length) {
+        const found = unwrap(
+            await db.from('profiles').select('id').in('id', wanted).in('role', ['editor', 'admin']),
+            'find the people',
+        )
+        if (found.length !== wanted.length) {
+            throw new DataError('Assign tasks to editors or administrators only.', 'INVALID_ASSIGNEE')
+        }
+    }
+    return wanted
+}
+
+/** Every task on the client's board (the browser groups them into columns) */
+export async function getClientTasks(clientId: string): Promise<ClientTask[]> {
+    await assertClient(clientId)
+    return unwrap(
+        await supabaseAdmin()
+            .from('client_tasks')
+            .select(SELECT)
+            .eq('client_id', clientId)
+            .order('status')
+            .order('position')
+            .limit(2000),
+        'load the task board',
+    ).map((row) => mapTask(row as unknown as TaskRow))
+}
+
+/** Adds a task (taskId null: the client's next number, at the bottom of its column) or saves a change */
+export async function saveClientTask(
+    user: SessionUser,
+    clientId: string,
+    taskId: string | null,
+    input: SaveTaskInput,
+): Promise<ClientTask> {
+    await assertClient(clientId)
+    const assigneeIds = await assertReferences(clientId, input)
+    const { data, error } = await supabaseAdmin().rpc('save_client_task', {
+        p_client_id: clientId,
+        p_task_id: taskId as string,
+        p_fields: {
+            title: input.title,
+            details: input.details,
+            status: input.status,
+            kind: input.kind,
+            priority: input.priority,
+            dueOn: input.dueOn,
+            buildId: input.buildId,
+        },
+        p_assignee_ids: assigneeIds,
+        p_saved_by: user.id,
+    })
+    if (error) throw toAppError(error, 'save the task')
+    return loadTask(clientId, data as string)
+}
+
+/** Moves a task to a column and place; returns the whole board as it now stands */
+export async function moveClientTask(
+    user: SessionUser,
+    clientId: string,
+    taskId: string,
+    input: MoveTaskInput,
+): Promise<ClientTask[]> {
+    await assertClient(clientId)
+    const { error } = await supabaseAdmin().rpc('move_client_task', {
+        p_client_id: clientId,
+        p_task_id: taskId,
+        p_status: input.status,
+        p_index: input.index,
+        p_moved_by: user.id,
+    })
+    if (error) throw toAppError(error, 'move the task')
+    return getClientTasks(clientId)
+}
+
+/** Deletes a task and its comments for good (audited) */
+export async function deleteClientTask(user: SessionUser, clientId: string, taskId: string) {
+    const task = await loadTask(clientId, taskId)
+    check(await supabaseAdmin().from('client_tasks').delete().eq('id', taskId), 'delete the task')
+    await recordAudit(user, 'client_task.deleted', 'client', clientId, { task: task.code, title: task.title })
+}
+
+// ── Comments ──────────────────────────────────────────────────────────────────────────────────────
+
+interface CommentRow {
+    id: string
+    author_id: string | null
+    body: string
+    created_at: string
+    author: { display_name: string } | null
+}
+
+const mapComment = (row: CommentRow): TaskComment => ({
+    id: row.id,
+    authorId: row.author_id,
+    authorName: row.author?.display_name ?? null,
+    body: row.body,
+    createdAt: new Date(row.created_at),
+})
+
+const COMMENT_SELECT = 'id, author_id, body, created_at, author:profiles(display_name)'
+
+/** The task's comments, oldest first */
+export async function getTaskComments(clientId: string, taskId: string): Promise<TaskComment[]> {
+    await loadTask(clientId, taskId)
+    return unwrap(
+        await supabaseAdmin()
+            .from('client_task_comments')
+            .select(COMMENT_SELECT)
+            .eq('task_id', taskId)
+            .order('created_at')
+            .limit(500),
+        'load the comments',
+    ).map((row) => mapComment(row as unknown as CommentRow))
+}
+
+export async function addTaskComment(
+    user: SessionUser,
+    clientId: string,
+    taskId: string,
+    input: AddTaskCommentInput,
+): Promise<TaskComment> {
+    await loadTask(clientId, taskId)
+    const row = unwrap(
+        await supabaseAdmin()
+            .from('client_task_comments')
+            .insert({ task_id: taskId, author_id: user.id, body: input.body })
+            .select(COMMENT_SELECT)
+            .single(),
+        'add the comment',
+    )
+    return mapComment(row as unknown as CommentRow)
+}
+
+/** A comment is removed by its author, or by an administrator */
+export async function deleteTaskComment(user: SessionUser, clientId: string, taskId: string, commentId: string) {
+    await loadTask(clientId, taskId)
+    const comment = unwrapMaybe(
+        await supabaseAdmin()
+            .from('client_task_comments')
+            .select('id, author_id')
+            .eq('id', commentId)
+            .eq('task_id', taskId)
+            .maybeSingle(),
+        'find the comment',
+    )
+    if (!comment) throw new NotFoundError('That comment doesn’t exist any more.', 'COMMENT_NOT_FOUND')
+    if (comment.author_id !== user.id && user.role !== 'admin') {
+        throw new ForbiddenError('Only the person who wrote a comment can remove it.', 'NOT_COMMENT_AUTHOR')
+    }
+    check(await supabaseAdmin().from('client_task_comments').delete().eq('id', commentId), 'remove the comment')
+}

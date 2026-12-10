@@ -13,7 +13,9 @@ import {
     WarningIcon,
 } from '@/configs/icons.config'
 import { getClientFileDownloadHref } from '@/services/clientFiles'
-import { formatBytes } from '@/utils/clientFiles'
+import FileTypeIcon from '@/components/clients/workspace/FileTypeIcon'
+import UserAvatar from '@/components/shared/UserAvatar'
+import { fileNameOf, formatBytes } from '@/utils/clientFiles'
 import { formatDateTime, fromNow } from '@/utils/dates'
 import classNames from '@/utils/classNames'
 import type { ClientFile } from '@/@types/clientFiles/ClientWorkspace'
@@ -25,6 +27,8 @@ interface ClientFileTableProps {
     files: ClientFile[]
     /** Whether files can change (project level, or a build in progress) and the person may change them */
     writable: boolean
+    /** Opens the file in the preview dialog */
+    onOpen: (file: ClientFile) => void
     onHistory: (file: ClientFile) => void
     onNewVersion: (file: ClientFile) => void
     onDelete: (file: ClientFile) => void
@@ -36,6 +40,7 @@ export default function ClientFileTable({
     clientId,
     files,
     writable,
+    onOpen,
     onHistory,
     onNewVersion,
     onDelete,
@@ -52,7 +57,8 @@ export default function ClientFileTable({
                         <Th>File</Th>
                         <Th>Version</Th>
                         <Th>Size</Th>
-                        <Th>Updated</Th>
+                        <Th>Last modified</Th>
+                        <Th>Updated by</Th>
                         <Th>
                             <span className="sr-only">Actions</span>
                         </Th>
@@ -64,34 +70,67 @@ export default function ClientFileTable({
                         return (
                             <Tr key={file.id} className={classNames(deleted && 'opacity-60')}>
                                 <Td className="min-w-64">
-                                    <span className="flex items-center gap-2">
-                                        {file.isSync && (
-                                            <Tooltip title="Sync material: editors and build agents only">
-                                                <LockedIcon
-                                                    className="shrink-0 text-warning"
-                                                    aria-label="Sync material"
-                                                />
-                                            </Tooltip>
-                                        )}
-                                        <code className={classNames('text-sm', deleted && 'line-through')}>
-                                            {file.path}
-                                        </code>
-                                        {file.warnings.length > 0 && (
-                                            <Tooltip title={file.warnings.join(' ')}>
-                                                <WarningIcon className="shrink-0 text-warning" aria-label="Warnings" />
-                                            </Tooltip>
-                                        )}
-                                        {deleted && <span className="text-xs text-gray-500">deleted</span>}
+                                    <span className="flex items-center gap-3">
+                                        <FileTypeIcon path={file.path} size="sm" />
+                                        <span className="min-w-0">
+                                            <span className="flex items-center gap-2">
+                                                {deleted ? (
+                                                    <span className="font-semibold line-through">
+                                                        {fileNameOf(file.path)}
+                                                    </span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onOpen(file)}
+                                                        className="rounded text-left font-semibold text-gray-900 hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-gray-100"
+                                                        title={`Open ${file.path}`}
+                                                    >
+                                                        {fileNameOf(file.path)}
+                                                    </button>
+                                                )}
+                                                {file.isSync && (
+                                                    <Tooltip title="Sync material: editors and build agents only">
+                                                        <LockedIcon
+                                                            className="shrink-0 text-warning"
+                                                            aria-label="Sync material"
+                                                        />
+                                                    </Tooltip>
+                                                )}
+                                                {file.warnings.length > 0 && (
+                                                    <Tooltip title={file.warnings.join(' ')}>
+                                                        <WarningIcon
+                                                            className="shrink-0 text-warning"
+                                                            aria-label="Warnings"
+                                                        />
+                                                    </Tooltip>
+                                                )}
+                                                {deleted && <span className="text-xs text-gray-500">deleted</span>}
+                                            </span>
+                                            {file.path.includes('/') && (
+                                                <code className="block text-xs text-gray-500 dark:text-gray-400">
+                                                    {file.path.slice(0, file.path.lastIndexOf('/') + 1)}
+                                                </code>
+                                            )}
+                                        </span>
                                     </span>
                                 </Td>
                                 <Td>v{file.currentVersion}</Td>
                                 <Td className="whitespace-nowrap">{formatBytes(file.sizeBytes)}</Td>
                                 <Td className="whitespace-nowrap">
                                     <span title={formatDateTime(file.updatedAt)}>{fromNow(file.updatedAt)}</span>
-                                    {file.updatedByName && (
-                                        <span className="block text-xs text-gray-500 dark:text-gray-400">
+                                </Td>
+                                <Td className="whitespace-nowrap">
+                                    {file.updatedByName ? (
+                                        <span className="flex items-center gap-2">
+                                            <UserAvatar
+                                                userId={file.updatedByName}
+                                                name={file.updatedByName}
+                                                size={26}
+                                            />
                                             {file.updatedByName}
                                         </span>
+                                    ) : (
+                                        <span className="text-gray-400">—</span>
                                     )}
                                 </Td>
                                 <Td>

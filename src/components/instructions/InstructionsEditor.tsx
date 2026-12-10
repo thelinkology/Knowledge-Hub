@@ -137,7 +137,6 @@ export default function InstructionsEditor({ instructions, canEdit, label, hint,
                         id={`${formId}-body`}
                         label={label}
                         hint={hint}
-                        initialMode="write"
                     />
                     <FormItem
                         label="What changed (optional)"

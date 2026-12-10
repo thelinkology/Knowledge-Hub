@@ -190,8 +190,8 @@ src/
 - Plain **Card**s, tables and Microsoft Learn-style reading layouts. Content stays calm and readable.
 
 ### The editor (reuse it — don't build another)
-`components/shared/editor/MarkdownBodyEditor` is the one content editor: visual (TipTap) / Markdown /
-side-by-side / preview, image upload (paste/drop/library/link), YouTube/Vimeo, callouts, tables, full screen.
+`components/shared/editor/MarkdownBodyEditor` is the one content editor: preview (the default, first; an empty
+body opens the visual editor) / visual (TipTap) / Markdown / side-by-side, image upload (paste/drop/library/link), YouTube/Vimeo, callouts, tables, full screen.
 Use it inside a react-hook-form `FormProvider` with `name="<field>"`. New block types must be added to
 `utils/lessonDoc.ts` (both directions + a test) before the editor offers them.
 

@@ -60,7 +60,8 @@ const LinkButton = (props: LinkButtonProps) => {
     const { controlSize, ui } = useConfig()
     const formControlSize = useForm()?.size
     const inputGroupSize = useInputGroup()?.size
-    const defaultClass = 'button'
+    // An <a> is inline: without inline-block its border breaks around the icon row (unlike <button>)
+    const defaultClass = 'button inline-block'
     const sizeIconClass = 'inline-flex items-center justify-center'
 
     const buttonSize = size || inputGroupSize || formControlSize || controlSize

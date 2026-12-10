@@ -68,6 +68,14 @@ export interface ClientFileVersion {
     createdAt: Date
 }
 
+/** GET /api/clients/[clientId]/files/[fileId]/preview: the current version's text, for the preview dialog */
+export interface ClientFilePreview {
+    path: string
+    version: number
+    kind: 'markdown' | 'html' | 'text'
+    text: string
+}
+
 /** GET /api/clients/[clientId]/files */
 export interface ClientWorkspaceFiles {
     builds: ClientBuild[]

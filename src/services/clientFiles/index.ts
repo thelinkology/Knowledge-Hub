@@ -4,6 +4,7 @@ import { tryParseDate } from '@/utils/parse'
 import type {
     ClientBuild,
     ClientFile,
+    ClientFilePreview,
     ClientFileVersion,
     ClientWorkspaceFiles,
     CreateBuildInput,
@@ -119,6 +120,12 @@ export const useSWRClientFileVersions = (clientId: string, fileId: string | null
         (
             await api.fetchJson<ClientFileVersion[]>({ method: 'get', url: `${fileUrl(clientId, fileId!)}/versions` })
         ).map(ensureVersion),
+    )
+
+/** The current version's text for the preview dialog (fetched only while it is open) */
+export const useSWRClientFilePreview = (clientId: string, fileId: string | null) =>
+    useSWR(fileId ? `${fileUrl(clientId, fileId)}/preview` : null, () =>
+        api.fetchJson<ClientFilePreview>({ method: 'get', url: `${fileUrl(clientId, fileId!)}/preview` }),
     )
 
 export const apiRestoreClientFileVersion = async (clientId: string, fileId: string, versionId: string) =>

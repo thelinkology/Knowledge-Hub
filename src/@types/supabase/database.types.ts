@@ -833,6 +833,158 @@ export type Database = {
                     },
                 ]
             }
+            client_task_assignees: {
+                Row: {
+                    task_id: string
+                    user_id: string
+                }
+                Insert: {
+                    task_id: string
+                    user_id: string
+                }
+                Update: {
+                    task_id?: string
+                    user_id?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_task_assignees_task_id_fkey'
+                        columns: ['task_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_tasks'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_task_assignees_user_id_fkey'
+                        columns: ['user_id']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            client_task_comments: {
+                Row: {
+                    id: string
+                    task_id: string
+                    author_id: string | null
+                    body: string
+                    created_at: string
+                }
+                Insert: {
+                    id?: string
+                    task_id: string
+                    author_id?: string | null
+                    body: string
+                    created_at?: string
+                }
+                Update: {
+                    id?: string
+                    task_id?: string
+                    author_id?: string | null
+                    body?: string
+                    created_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_task_comments_author_id_fkey'
+                        columns: ['author_id']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_task_comments_task_id_fkey'
+                        columns: ['task_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_tasks'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            client_tasks: {
+                Row: {
+                    id: string
+                    client_id: string
+                    number: number
+                    title: string
+                    details: string
+                    status: Database['public']['Enums']['task_status']
+                    kind: Database['public']['Enums']['task_kind']
+                    priority: Database['public']['Enums']['task_priority']
+                    due_on: string | null
+                    build_id: string | null
+                    position: number
+                    created_by: string | null
+                    updated_by: string | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    client_id: string
+                    number: number
+                    title: string
+                    details?: string
+                    status?: Database['public']['Enums']['task_status']
+                    kind?: Database['public']['Enums']['task_kind']
+                    priority?: Database['public']['Enums']['task_priority']
+                    due_on?: string | null
+                    build_id?: string | null
+                    position?: number
+                    created_by?: string | null
+                    updated_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    client_id?: string
+                    number?: number
+                    title?: string
+                    details?: string
+                    status?: Database['public']['Enums']['task_status']
+                    kind?: Database['public']['Enums']['task_kind']
+                    priority?: Database['public']['Enums']['task_priority']
+                    due_on?: string | null
+                    build_id?: string | null
+                    position?: number
+                    created_by?: string | null
+                    updated_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_tasks_build_id_fkey'
+                        columns: ['build_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_builds'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_tasks_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_tasks_created_by_fkey'
+                        columns: ['created_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_tasks_updated_by_fkey'
+                        columns: ['updated_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             clients: {
                 Row: {
                     id: string
@@ -1508,6 +1660,16 @@ export type Database = {
                 Args: never
                 Returns: boolean
             }
+            move_client_task: {
+                Args: {
+                    p_client_id: string
+                    p_task_id: string
+                    p_status: Database['public']['Enums']['task_status']
+                    p_index: number
+                    p_moved_by: string
+                }
+                Returns: unknown
+            }
             replace_kb_files: {
                 Args: { p_product_id: string; p_files: Json; p_imported_by: string }
                 Returns: Json
@@ -1534,6 +1696,16 @@ export type Database = {
                     p_fields: Json
                     p_saved_by: string
                     p_expected_version: number
+                }
+                Returns: string
+            }
+            save_client_task: {
+                Args: {
+                    p_client_id: string
+                    p_task_id: string
+                    p_fields: Json
+                    p_assignee_ids: string[]
+                    p_saved_by: string
                 }
                 Returns: string
             }
@@ -1578,6 +1750,9 @@ export type Database = {
             publish_status: 'draft' | 'published' | 'archived'
             question_type: 'text' | 'long_text' | 'single_choice' | 'multi_choice' | 'yes_no' | 'number'
             rule_kind: 'gotcha' | 'best_practice'
+            task_kind: 'task' | 'bug' | 'change' | 'question'
+            task_priority: 'low' | 'normal' | 'high'
+            task_status: 'todo' | 'in_progress' | 'in_review' | 'done'
         }
         CompositeTypes: { [_ in never]: never }
     }

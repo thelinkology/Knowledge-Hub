@@ -36,7 +36,7 @@ export const getAssetEditPath = (assetId: string) => `${libraryPath}/${assetId}/
 // Clients
 export const clientsPath = '/clients'
 export type ClientTab =
-    'overview' | 'knowledge' | 'library' | 'intakes' | 'brds' | 'instructions' | 'files' | 'decisions'
+    'overview' | 'tasks' | 'knowledge' | 'library' | 'intakes' | 'brds' | 'instructions' | 'files' | 'decisions'
 export const getClientPath = (clientId: string, tab?: ClientTab) =>
     tab && tab !== 'overview' ? `${clientsPath}/${clientId}?tab=${tab}` : `${clientsPath}/${clientId}`
 

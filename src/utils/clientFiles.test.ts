@@ -4,9 +4,11 @@ import {
     checkFileLocation,
     clientFileStoragePath,
     contentKindOf,
+    filePreviewKind,
     formatBytes,
     HAR_WARNING,
     inspectUpload,
+    MAX_PREVIEW_BYTES,
     isSyncPath,
     nextBuildTag,
     normalizeFilePath,
@@ -201,5 +203,23 @@ describe('upload inspection', () => {
             contentKind: 'binary',
             warnings: [NOT_SCANNED_WARNING],
         })
+    })
+})
+
+describe('file preview', () => {
+    it('renders Markdown, sandboxes HTML and shows other text as-is', () => {
+        expect(filePreviewKind('README.md', 'text', 100)).toBe('markdown')
+        expect(filePreviewKind('docs/v01_Mockup.HTML', 'text', 100)).toBe('html')
+        expect(filePreviewKind('scripts/01_cto_build.sql', 'text', 100)).toBe('text')
+    })
+
+    it('shows images whatever their kind', () => {
+        expect(filePreviewKind('docs/palette.png', 'binary', 100)).toBe('image')
+    })
+
+    it('offers only the download for zips, binaries and large text', () => {
+        expect(filePreviewKind('pbip/report.zip', 'zip', 100)).toBeNull()
+        expect(filePreviewKind('docs/spec.pdf', 'binary', 100)).toBeNull()
+        expect(filePreviewKind('scripts/02_data.sql', 'text', MAX_PREVIEW_BYTES + 1)).toBeNull()
     })
 })

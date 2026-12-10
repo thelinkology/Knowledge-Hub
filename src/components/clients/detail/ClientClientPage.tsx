@@ -20,6 +20,7 @@ import ClientBrdsTab from '@/components/clients/tabs/ClientBrdsTab'
 import ClientInstructionsTab from '@/components/clients/tabs/ClientInstructionsTab'
 import ClientFilesTab from '@/components/clients/tabs/ClientFilesTab'
 import ClientDecisionsTab from '@/components/clients/tabs/ClientDecisionsTab'
+import ClientTasksTab from '@/components/clients/tabs/ClientTasksTab'
 import ClaudeCodeDialog from '@/components/clients/workspace/ClaudeCodeDialog'
 import navigationIcon, {
     CodeIcon,
@@ -78,6 +79,7 @@ function ClientView({ client }: { client: Client }) {
 
     const tabs: ClientTab[] = [
         'overview',
+        'tasks',
         'instructions',
         ...(canRequirements ? (['intakes', 'brds'] as const) : []),
         'decisions',
@@ -207,6 +209,9 @@ function ClientView({ client }: { client: Client }) {
                     <Tabs.TabNav value="overview" icon={<InfoIcon />}>
                         Overview
                     </Tabs.TabNav>
+                    <Tabs.TabNav value="tasks" icon={navigationIcon.tasks} disabled={editing}>
+                        Tasks
+                    </Tabs.TabNav>
                     <Tabs.TabNav value="instructions" icon={navigationIcon.agent} disabled={editing}>
                         Instructions
                     </Tabs.TabNav>
@@ -257,6 +262,11 @@ function ClientView({ client }: { client: Client }) {
                     </Tabs.TabContent>
                 )}
                 {/* Mounted only while selected: each loads its own data */}
+                {tab === 'tasks' && (
+                    <Tabs.TabContent value="tasks">
+                        <ClientTasksTab clientId={client.id} />
+                    </Tabs.TabContent>
+                )}
                 {tab === 'instructions' && (
                     <Tabs.TabContent value="instructions">
                         <ClientInstructionsTab client={client} />

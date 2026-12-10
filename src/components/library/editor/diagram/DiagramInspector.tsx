@@ -118,7 +118,10 @@ function NodeInspector({ node, view, onViewChange, onRemove }: NodeInspectorProp
         value: node.kind,
         label: 'Component (deleted type)',
     }
-    const [guidanceMode, setGuidanceMode] = useState<'write' | 'preview'>('write')
+    // Opens on the preview, or on writing when there's no guidance yet
+    const [guidanceMode, setGuidanceMode] = useState<'write' | 'preview'>(() =>
+        node.guidance.trim() ? 'preview' : 'write',
+    )
 
     const patch = (changes: Partial<DiagramNode>) =>
         onViewChange((current) => ({
@@ -219,8 +222,8 @@ function NodeInspector({ node, view, onViewChange, onRemove }: NodeInspectorProp
                         value={guidanceMode}
                         onChange={(value) => setGuidanceMode(value === 'preview' ? 'preview' : 'write')}
                     >
-                        <Segment.Item value="write">Write</Segment.Item>
                         <Segment.Item value="preview">Preview</Segment.Item>
+                        <Segment.Item value="write">Write</Segment.Item>
                     </Segment>
                 </div>
                 {guidanceMode === 'write' ? (

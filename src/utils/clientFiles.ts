@@ -77,6 +77,24 @@ export const extensionOf = (path: string) =>
         .toLowerCase()
         .match(/\.([a-z0-9]+)$/)?.[1] ?? ''
 
+/** How a file opens in the preview: rendered Markdown, a sandboxed HTML page, plain text, or an image */
+export type FilePreviewKind = 'markdown' | 'html' | 'text' | 'image'
+
+/** Text is previewed through our server, so it stays well under a function response's size limit */
+export const MAX_PREVIEW_BYTES = 3 * 1024 * 1024
+
+const PREVIEW_IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
+
+/** What the preview can show for a file, or null when it can only be downloaded (zip, binary, too large) */
+export function filePreviewKind(path: string, contentKind: ContentKind, sizeBytes: number): FilePreviewKind | null {
+    const extension = extensionOf(path)
+    if (PREVIEW_IMAGES.has(extension)) return 'image'
+    if (contentKind !== 'text' || sizeBytes > MAX_PREVIEW_BYTES) return null
+    if (extension === 'md' || extension === 'markdown') return 'markdown'
+    if (extension === 'html' || extension === 'htm') return 'html'
+    return 'text'
+}
+
 /** Sync material: project-level files under sync/ */
 export const isSyncPath = (inBuild: boolean, path: string) => !inBuild && folderOf(path) === 'sync'
 

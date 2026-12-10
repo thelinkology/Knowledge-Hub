@@ -42,7 +42,7 @@ interface MarkdownBodyEditorProps<T extends FieldValues> {
     id?: string
 }
 
-/** visual: what you see is what readers get (default) · write: Markdown, for those who prefer it */
+/** preview: what readers get (default) · visual: edit like a word processor · write: Markdown, for those who prefer it */
 type Mode = 'visual' | 'write' | 'split' | 'preview'
 
 const IMAGE_PLACEHOLDER = 'Describe this image'
@@ -59,7 +59,7 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
     label,
     hint,
     placeholder = 'Start writing… Use Insert to add images, videos, tip boxes and tables.',
-    initialMode = 'visual',
+    initialMode = 'preview',
     id: fixedId,
 }: MarkdownBodyEditorProps<T>) {
     const generatedId = useId()
@@ -68,7 +68,10 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
     const { control } = useFormContext<T>()
     const { field, fieldState } = useController({ control, name })
     const textarea = useRef<HTMLTextAreaElement | null>(null)
-    const [mode, setMode] = useState<Mode>(initialMode)
+    // Opens on the preview; with nothing written yet there is nothing to preview, so it opens the editor
+    const [mode, setMode] = useState<Mode>(() =>
+        initialMode === 'preview' && !String(field.value ?? '').trim() ? 'visual' : initialMode,
+    )
     // Image/video chosen in a dialog while in visual mode
     const [pendingInsert, setPendingInsert] = useState<DocNode | null>(null)
     const clearPending = useCallback(() => setPendingInsert(null), [])
@@ -209,7 +212,12 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
     )
 
     const preview = (
-        <div className="min-h-40 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+        <div
+            // In preview only, it stands in for the editing surface so labels and checklists still jump to it
+            id={mode === 'preview' ? editorId : undefined}
+            tabIndex={mode === 'preview' ? -1 : undefined}
+            className="min-h-40 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
+        >
             {body.trim() ? (
                 <MarkdownContent>{body}</MarkdownContent>
             ) : (
@@ -238,10 +246,10 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
     const modes = (
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <Segment value={mode} onChange={(value) => setMode(value as Mode)} size="xs">
+                <Segment.Item value="preview">Preview</Segment.Item>
                 <Segment.Item value="visual">Editor</Segment.Item>
                 <Segment.Item value="write">Markdown</Segment.Item>
                 {fullScreen && mode !== 'visual' && <Segment.Item value="split">Side by side</Segment.Item>}
-                <Segment.Item value="preview">Preview</Segment.Item>
             </Segment>
             <Button
                 type="button"
@@ -293,9 +301,11 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
                     <span>
                         {uploading > 0
                             ? `Uploading ${uploading === 1 ? 'an image' : `${uploading} images`}…`
-                            : mode === 'visual'
-                              ? 'Paste or drop images to upload them · Ctrl+B bold · Ctrl+I italic'
-                              : 'Markdown mode, for those who like it · Ctrl+B bold · Ctrl+I italic · Ctrl+K link'}
+                            : mode === 'preview'
+                              ? 'Preview: what readers see. Choose Editor or Markdown to make changes.'
+                              : mode === 'visual'
+                                ? 'Paste or drop images to upload them · Ctrl+B bold · Ctrl+I italic'
+                                : 'Markdown mode, for those who like it · Ctrl+B bold · Ctrl+I italic · Ctrl+K link'}
                     </span>
                     {stats.words > 0 && (
                         <span>

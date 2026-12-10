@@ -14,6 +14,8 @@ import { ProductTag } from '@/components/shared/KnowledgeTags'
 import BuildDialog from '@/components/clients/workspace/BuildDialog'
 import ClientFileTable from '@/components/clients/workspace/ClientFileTable'
 import FileVersionsDialog from '@/components/clients/workspace/FileVersionsDialog'
+import FilePreviewDialog from '@/components/clients/workspace/FilePreviewDialog'
+import FilesOverview, { folderAnchor } from '@/components/clients/workspace/FilesOverview'
 import UploadFilesDialog, { type UploadTarget } from '@/components/clients/workspace/UploadFilesDialog'
 import navigationIcon, { AddIcon, DeleteIcon, EditIcon, UploadIcon } from '@/configs/icons.config'
 import { apiDeleteBuild, apiDeleteClientFile, apiUndeleteClientFile, useSWRClientFiles } from '@/services/clientFiles'
@@ -47,6 +49,7 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
     const [editingBuild, setEditingBuild] = useState<ClientBuild | 'new' | null>(null)
     const [deletingBuild, setDeletingBuild] = useState<ClientBuild | null>(null)
     const [history, setHistory] = useState<ClientFile | null>(null)
+    const [opened, setOpened] = useState<ClientFile | null>(null)
     const [deletingFile, setDeletingFile] = useState<ClientFile | null>(null)
     const [busy, setBusy] = useState(false)
 
@@ -85,6 +88,7 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
 
     const tableProps = {
         clientId: client.id,
+        onOpen: setOpened,
         onHistory: setHistory,
         onNewVersion: (file: ClientFile) => setUpload({ buildId: file.buildId, path: file.path }),
         onDelete: setDeletingFile,
@@ -98,7 +102,12 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
 
     return (
         <div className="space-y-6">
+            <FilesOverview builds={data.builds} files={data.files.filter((f) => !f.deletedAt)} onOpen={setOpened} />
+
             <Card
+                id={folderAnchor(null)}
+                tabIndex={-1}
+                className="scroll-mt-24 outline-none"
                 bodyClass="p-0"
                 header={{
                     content: (
@@ -158,6 +167,9 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
                     return (
                         <Card
                             key={build.id}
+                            id={folderAnchor(build)}
+                            tabIndex={-1}
+                            className="scroll-mt-24 outline-none"
                             bodyClass="p-0"
                             header={{
                                 content: (
@@ -233,6 +245,7 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
                     onSaved={refresh}
                 />
             )}
+            {opened && <FilePreviewDialog clientId={client.id} file={opened} onClose={() => setOpened(null)} />}
             {history && (
                 <FileVersionsDialog
                     clientId={client.id}

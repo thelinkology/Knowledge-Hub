@@ -49,6 +49,7 @@ Claude Code kb_sync.py ─► GET app/api/v1/knowledge/kb/[product] (manifest + 
 | `20261208000300_kb_import.sql` | Imported product knowledge bases: `collections.locked` + `collections.source` (product code, one per product), `articles.source_path` / `library_assets.source_path` (the file it came from; unique per collection / product) |
 | `20261209000100_kb_files.sql` | `kb_files` + private `kb-files` bucket: a product KB file for file, exactly as imported (any type; bytes at `<product id>/<sha256>`), replaced as a whole by each import in one transaction (`replace_kb_files`, service role only); server-only (no RLS read). What Claude Code copies into `kb/` |
 | `20261210000100_claude_code_setup_guide.sql` | Built-in shared guide "Claude Code: first-time setup" (install, key and setx lines, client folder) as an **internal draft** in the draft collection "Consultant guides (internal)" (fixed ids `5e7a0000-…`): drafts reach editors and Claude Code (personal keys) only, never client viewers or Copilot Studio, so keep consultant-only guides there as drafts |
+| `20261210000200_client_tasks.sql` | Client task board: `client_tasks` (T-001 … per client, status `todo` / `in_progress` / `in_review` / `done`, kind, priority, due date, optional build, `position` within its column), `client_task_assignees`, `client_task_comments` (author removes; never edited); `save_client_task` (number, bottom of column, assignees replaced), `move_client_task` (renumbers both columns); editors read, nobody in the browser writes |
 
 | Table | Notes |
 |---|---|
@@ -74,6 +75,7 @@ Claude Code kb_sync.py ─► GET app/api/v1/knowledge/kb/[product] (manifest + 
 | `client_files` | A file in a client's folder: `build_id` (null = project level), relative `path` (safe segments only), generated `is_sync` (project `sync/…`: sync material), `current_version` + `current_version_id`, soft `deleted_at` |
 | `client_file_versions` | Every upload: `storage_path` in bucket `client-files` (`<client>/project/…` or `<client>/builds/<tag>/…`, a new object per upload, never overwritten), size, sha256, content kind, note, warnings, `restored_from` |
 | `client_decisions` | The decision log: `number` (D-001 …, per client), title, details, who, date, source, status `open` / `agreed` / `superseded` / `withdrawn`, optional build, `version`; `client_decision_revisions` keeps every version. Never deleted |
+| `client_tasks` (+ `client_task_assignees`, `client_task_comments`) | The client task board: `number` (T-001), title, Markdown details, status column + `position`, kind, priority, `due_on`, optional build; assignees are editors/admins; comments are plain text |
 | `audit_events`, `rate_limit_hits` | ops |
 
 RLS: viewers read published shared collections/articles plus their own clients' (`can_read_client`), their own clients,
@@ -88,6 +90,7 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `save_agent_instructions(product, client, body, note, saved_by, expected_version)` | Creates/updates one instructions layer + revision; `INSTRUCTIONS_CHANGED` on a stale version |
 | `add_client_file_version(client, build, path, storage_path, …, restored_from, uploaded_by)` | Creates the file on first upload, adds a version and makes it current (also restores and un-deletes); `BUILD_NOT_FOUND`, `BUILD_FROZEN` |
 | `save_client_decision(client, decision, fields, saved_by, expected_version)` | New decision (next number, client row locked) or change + revision; `DECISION_NOT_FOUND`, `DECISION_CHANGED` |
+| `save_client_task(client, task, fields, assignee_ids, saved_by)` / `move_client_task(client, task, status, index, moved_by)` | New task (next number, client row locked) or change, assignees set exactly; a move renumbers the landing and the left column 0, 1, 2 …; `TASK_NOT_FOUND` |
 
 ---
 
@@ -107,8 +110,9 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `actions/integrations` | `createApiKey`, `listApiKeys`, `updateApiKey` (not personal keys), `revealApiKey`, `revokeApiKey`; personal keys: `listMyApiKeys`, `createMyApiKey` (≤ 5 active, shown once), `revokeMyApiKey`; `agent.ts`: `agentSearch`, `agentGetArticle`, `agentGetAsset`, `agentListClients`, `resolveAgentClient`, `resolveProductFilter` (personal keys also read drafts); `workspace.ts`: `agentGetWorkspaceContext`, `agentListWorkspaceFiles`, `agentGetFileDownload` |
 | `actions/reports` | `getHomeOverview` |
 | `actions/instructions` | `getInstructionsLayers`, `saveInstructions` (general: `settings.manage`, client: `clients.manage`), `getInstructionsRevisions`, `restoreInstructionsRevision` (audited) |
-| `actions/clientFiles` | `getClientWorkspaceFiles`, `createBuild`, `updateBuild`, `deleteBuild` (in progress only), `prepareClientFileUpload` / `confirmClientFileUpload` (server-chosen path, bytes read back and checked by `inspectUpload`, refused uploads removed), `getClientFileVersions`, `getClientFileDownload` (signed attachment URL; sync downloads audited), `restoreClientFileVersion`, `deleteClientFile` (soft, or `permanent`), `undeleteClientFile` |
+| `actions/clientFiles` | `getClientWorkspaceFiles`, `createBuild`, `updateBuild`, `deleteBuild` (in progress only), `prepareClientFileUpload` / `confirmClientFileUpload` (server-chosen path, bytes read back and checked by `inspectUpload`, refused uploads removed), `getClientFileVersions`, `getClientFileDownload` (signed attachment URL; sync downloads audited), `getClientFilePreview` (current version's text for the preview dialog: Markdown / HTML / text ≤ 3 MB; sync reads audited), `restoreClientFileVersion`, `deleteClientFile` (soft, or `permanent`), `undeleteClientFile` |
 | `actions/decisions` | `getClientDecisions`, `saveClientDecision`, `getDecisionRevisions`, `restoreDecisionRevision` |
+| `actions/tasks` | `getClientTasks`, `saveClientTask` (build must be the client's, assignees editors/admins), `moveClientTask` (returns the board), `deleteClientTask` (audited), `getTaskComments`, `addTaskComment`, `deleteTaskComment` (author or administrator) |
 | `actions/media` | image library, prepare/confirm upload (byte check), `getMediaViewUrl` |
 | `actions/audit`, `actions/theme` | `recordAudit` (pass the `SessionUser` where a personal key can act: `details.apiKeyId` is added), `getAuditEvents`; theme cookie |
 | `security/` | `rateLimit.ts` (`enforceRateLimit`, `LIMITS`), `agentAuth.ts` (`authenticateAgent`; a personal key resolves to `owner: SessionUser` with `apiKeyId`, refused once the owner lacks `clients.manage`), `secretBox.ts` (AES-GCM for API key secrets) |
@@ -131,8 +135,9 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `intakeRuleEditing.ts` | operators per question type, readable "IF … THEN" text, answer clean-up |
 | `brd.ts` | `buildBrd(input, audience)`, `buildMilestones`, `composeBrdMarkdown` (customer BRD never contains gotchas, internal articles or notes) |
 | `apiKeys.ts` | key format, header parsing, `absolutizeMarkdownLinks` |
-| `clientFiles.ts` | Client folder rules: `normalizeFilePath`, `checkFileLocation` (build: scripts/ pbip/ docs/ tests/ or top level; project: docs/ sync/; HAR only in sync/; no cache.abf / localSettings.json), `nextBuildTag`, `clientFileStoragePath`, `toSafeSegment`, `formatBytes`; upload checks: `scanForSecrets` (passwords, keys, tokens; placeholders ignored; never returns values), `readZipEntries`, `inspectUpload` (text and zipped text; server passes `inflate`) |
+| `clientFiles.ts` | Client folder rules: `normalizeFilePath`, `checkFileLocation` (build: scripts/ pbip/ docs/ tests/ or top level; project: docs/ sync/; HAR only in sync/; no cache.abf / localSettings.json), `nextBuildTag`, `clientFileStoragePath`, `toSafeSegment`, `formatBytes`, `filePreviewKind` (markdown / html / text / image, or download only); upload checks: `scanForSecrets` (passwords, keys, tokens; placeholders ignored; never returns values), `readZipEntries`, `inspectUpload` (text and zipped text; server passes `inflate`) |
 | `decisionLog.ts` | `decisionCode` (D-001), `composeDecisionLogMarkdown` (decision_log.md export) |
+| `taskBoard.ts` | `taskCode` (T-001), `taskColumns`, `moveTask` (the server's move, applied first in the browser), `dropIndex` |
 | `workspaceContext.ts` | `composeWorkspaceContextMarkdown` (instructions general → client, builds, latest build files, project files, decision log, API help), `latestBuild`, `demoteHeadings` (code-fence aware) |
 | `claudeCodeSetup.ts` | The client page's Claude Code panel: `composeSetupScript` (PowerShell: write CLAUDE.md and kb_sync.py, sync kb/ from the hub, open VS Code; a kb/ not from the hub is moved aside; single-quoted paths, names kept on one line), `composeClaudeMd` (the hub is the only source), `composeKbSyncScript` (kb_sync.py: stdlib Python, only changed files, SHA-256 checked, local edits put back, revision in kb/.hub_manifest.json), `composeClaudeCodePrompts` (the build loop, in order). Never holds a key |
 | `kbFiles.ts` | KB files as imported: `kbFileProblem`, `kbFileStoragePath`, `planKbImport` (added / changed / removed / unchanged), `kbRevisionSource` + `shortKbRevision` (the KB revision builds record) |
@@ -152,7 +157,7 @@ Hooks (`utils/hooks/`): `useSession` (`can(permission)`), `useSyncResource` (SWR
 
 | Services (`services/`) | Stores (`stores/`) |
 |---|---|
-| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth), `instructions`, `clientFiles` (`uploadClientFile`: prepare → PUT to signed URL → confirm), `decisions` | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `ClaudeCodeSetupStore` (this laptop's working folder root, browser only), `KnowledgeTocStore` |
+| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth), `instructions`, `clientFiles` (`uploadClientFile`: prepare → PUT to signed URL → confirm; `useSWRClientFilePreview`), `decisions`, `tasks` (board, move, comments) | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `ClaudeCodeSetupStore` (this laptop's working folder root, browser only), `KnowledgeTocStore` |
 
 | Components | Contents |
 |---|---|
@@ -162,7 +167,7 @@ Hooks (`utils/hooks/`): `useSession` (`can(permission)`), `useSyncResource` (SWR
 | `welcome/`, `profile/` | Public home page for signed-out visitors (+ `HeroPreview`); the profile page (+ `PersonalApiKeysCard`: Claude Code keys, shown once, with setup commands) |
 | `knowledge/` | `browse/` (search, filters, product cards with images, collections, new article/collection), `collection/` (CollectionTree: outline-numbered, collapsed until opened; administrators get "Publish all"), `reader/` (ArticleReader + ArticleToc: Learn-style tree with filter, In this section, outline), `editor/` |
 | `library/` | browse, reader (code snippet with copy, AssetDiagram), editor (+ `editor/diagram/`: palette, inspector, notes, `DiagramComponentsDialog`), `diagram/` (React Flow canvas, loaded client-only; `DiagramDownloadMenu` + `downloadDiagram`: PNG / JPG / PDF via html-to-image and jsPDF, loaded on demand) |
-| `clients/` | list, detail (overview/edit/delete), `tabs/` (knowledge, library, intakes, BRDs, instructions, builds & files, decision log), `workspace/` (UploadFilesDialog, BuildDialog, ClientFileTable, FileVersionsDialog, DecisionDialog, ClaudeCodeDialog: the header's "Claude Code" button for editors — key status, working-folder setup script, step prompts) |
+| `clients/` | list, detail (overview/edit/delete), `tabs/` (tasks, instructions, intakes, BRDs, decision log, builds & files, knowledge, library), `tasks/` (TaskBoard: four columns, native drag and drop with a drop line; TaskDialog: fields + TaskComments), `workspace/` (FilesOverview: recently added tiles + folder tiles; FileTypeIcon; FilePreviewDialog: Markdown rendered, HTML in a scripts-only sandboxed iframe, text, images; UploadFilesDialog, BuildDialog, ClientFileTable, FileVersionsDialog, DecisionDialog, ClaudeCodeDialog: the header's "Claude Code" button for editors — key status, working-folder setup script, step prompts) |
 | `instructions/` | `InstructionsEditor` (one layer, versioned, history), `ProductInstructions` (general layer, or a client's on top of it), `ProductSwitcher` |
 | `intakes/` | list, new intake, `editor/` (questions by section, live guidance panel, generate BRDs) |
 | `brds/` | list, document view (print/download/copy), editor (body + milestones, regenerate) |
@@ -171,7 +176,7 @@ Hooks (`utils/hooks/`): `useSession` (`can(permission)`), `useSyncResource` (SWR
 
 ### Pages (`app/(portal)`)
 `/` home · `/knowledge` · `/knowledge/collections/[id]` · `/knowledge/articles/[id]` (+ `/edit`) · `/library` ·
-`/library/[id]` (+ `/edit`) · `/clients` · `/clients/[id]?tab=` (overview, knowledge, library, intakes, brds, instructions, files, decisions) · `/intakes` · `/intakes/[id]` · `/brds` ·
+`/library/[id]` (+ `/edit`) · `/clients` · `/clients/[id]?tab=` (overview, tasks, instructions, intakes, brds, decisions, files, knowledge, library) · `/intakes` · `/intakes/[id]` · `/brds` ·
 `/brds/[id]` (+ `/edit`) · `/profile` (+ Claude Code keys for editors) · `/knowledge/source/[product]/[...path]` (imported-KB link → article/script) · `/admin/users` · `/admin/products` · `/admin/intake` · `/admin/integrations` · `/admin/instructions` ·
 `/admin/audit`. Public: `/` for signed-out visitors (proxy rewrite to `/welcome`), `/login`, `/forgot-password`, `/reset-password`, `/privacy`.
 
@@ -210,6 +215,6 @@ trigger, RLS, `save_article` versioning and `search_knowledge` scoping; `clientA
 scoping; `articleTree.test.ts` the sub-article tree checks; `diagramComponents.test.ts`; `sampleData.test.ts` seed data;
 `clientWorkspace.test.ts` instructions versioning, file versions / frozen builds / safe paths, decision numbering and
 revisions, and that client viewers see none of a client's workspace; `clientAccess.test.ts` also personal keys;
-`kbImport.test.ts` imported-KB keys and path checks; `kbFiles.test.ts` KB files (one per path, safe paths, server-only). `claudeCodeSetupGuide.test.ts` the built-in guide (internal draft; editors read it, viewers don't).
+`kbImport.test.ts` imported-KB keys and path checks; `kbFiles.test.ts` KB files (one per path, safe paths, server-only). `claudeCodeSetupGuide.test.ts` the built-in guide (internal draft; editors read it, viewers don't); `clientTasks.test.ts` task numbering, moves, assignees, comments and editor-only reads.
 
 Import a product KB (administrator's personal key): `KH_API=https://<hub>/api/v1 KH_API_KEY=kh_… node scripts/import-kb.mjs <folder> --product=acterys [--dry-run]`. It makes the articles / library scripts, then replaces the hub's copy of the files (`POST /knowledge/kb/<product>/prepare` → PUT new content → `POST /knowledge/kb/<product>`). Consultants never read the KB from anywhere else.

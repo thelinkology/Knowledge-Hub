@@ -17,6 +17,7 @@ import {
     checkFileLocation,
     clientFileStoragePath,
     fileNameOf,
+    filePreviewKind,
     inspectUpload,
     isSyncPath,
     MAX_CLIENT_FILE_BYTES,
@@ -28,6 +29,7 @@ import type {
     BuildStatus,
     ClientBuild,
     ClientFile,
+    ClientFilePreview,
     ClientFileVersion,
     ClientWorkspaceFiles,
     ConfirmClientFileInput,
@@ -390,22 +392,51 @@ export async function getClientFileVersions(clientId: string, fileId: string): P
 export async function getClientFileDownload(user: SessionUser, clientId: string, fileId: string, version?: number) {
     const file = await loadFile(clientId, fileId)
     const wanted = version ?? file.currentVersion
-    const row = unwrapMaybe(
-        await supabaseAdmin()
-            .from('client_file_versions')
-            .select('storage_path')
-            .eq('file_id', fileId)
-            .eq('version', wanted)
-            .maybeSingle(),
-        'find the version',
-    )
-    if (!row) throw new NotFoundError('That version doesn’t exist.', 'VERSION_NOT_FOUND')
+    const storagePath = await versionStoragePath(fileId, wanted)
     if (file.isSync) {
         await recordAudit(user, 'client_file.downloaded', 'client', clientId, { path: file.path, version: wanted })
     }
     const name = fileNameOf(file.path)
     const fileName = wanted === file.currentVersion ? name : name.replace(/(\.[^.]*)?$/, `.v${wanted}$1`)
-    return { url: await getClientFileDownloadUrl(row.storage_path, fileName), fileName, version: wanted }
+    return { url: await getClientFileDownloadUrl(storagePath, fileName), fileName, version: wanted }
+}
+
+/** The current version's text for the preview dialog (Markdown, HTML or plain text; images use the download link) */
+export async function getClientFilePreview(
+    user: SessionUser,
+    clientId: string,
+    fileId: string,
+): Promise<ClientFilePreview> {
+    const file = await loadFile(clientId, fileId)
+    const kind = filePreviewKind(file.path, file.contentKind, file.sizeBytes)
+    if (!kind || kind === 'image') {
+        throw new DataError('This file can’t be previewed. Download it instead.', 'NOT_PREVIEWABLE')
+    }
+    const bytes = await downloadClientFile(await versionStoragePath(fileId, file.currentVersion))
+    if (!bytes) throw new NotFoundError('The file’s content is missing. Upload it again.', 'FILE_CONTENT_MISSING')
+    if (file.isSync) {
+        // Reading sync material is recorded the same way as downloading it
+        await recordAudit(user, 'client_file.downloaded', 'client', clientId, {
+            path: file.path,
+            version: file.currentVersion,
+            preview: true,
+        })
+    }
+    return { path: file.path, version: file.currentVersion, kind, text: new TextDecoder('utf-8').decode(bytes) }
+}
+
+async function versionStoragePath(fileId: string, version: number) {
+    const row = unwrapMaybe(
+        await supabaseAdmin()
+            .from('client_file_versions')
+            .select('storage_path')
+            .eq('file_id', fileId)
+            .eq('version', version)
+            .maybeSingle(),
+        'find the version',
+    )
+    if (!row) throw new NotFoundError('That version doesn’t exist.', 'VERSION_NOT_FOUND')
+    return row.storage_path
 }
 
 /** Makes an earlier version current again, as a new version (history is never rewritten) */

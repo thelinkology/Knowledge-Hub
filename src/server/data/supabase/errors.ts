@@ -58,6 +58,7 @@ const KNOWN_ERRORS: Record<string, () => AppError> = {
             'DECISION_CHANGED',
         ),
     CLIENT_NOT_FOUND: () => new NotFoundError('That client doesn’t exist.', 'CLIENT_NOT_FOUND'),
+    TASK_NOT_FOUND: () => new NotFoundError('That task doesn’t exist any more. Reload the board.', 'TASK_NOT_FOUND'),
 }
 
 export function toAppError(error: PostgrestError | Error, context: string): AppError {

@@ -470,7 +470,6 @@ export default function RuleDialog({ rule, rules, questions, onClose }: RuleDial
                         label="Guidance"
                         hint="What to do about it. Shown on the intake and carried into the BRDs."
                         placeholder="Explain the risk or the recommended approach…"
-                        initialMode="write"
                     />
 
                     <div className="mb-6 flex items-start gap-3">
