@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { asUser, createTestDb, createUser, type TestDb } from './testDb'
 
+const SETUP_GUIDE = '5e7a0000-0000-4000-8000-000000000002'
+
 /*
  * Migration 20261106000400_client_access: viewers read shared knowledge plus their own clients'; the
  * library and other clients are hidden from them; API keys move from one client to several.
@@ -72,7 +74,8 @@ describe('client access for viewers', () => {
     })
 
     it('lets editors read every client, drafts included', async () => {
-        expect(await visible(editor, 'articles')).toEqual(Object.values(a).sort())
+        // Plus the built-in consultant guide (an internal draft: migration 20261210000100)
+        expect(await visible(editor, 'articles')).toEqual([...Object.values(a), SETUP_GUIDE].sort())
     })
 
     it('shows a viewer only their own clients', async () => {

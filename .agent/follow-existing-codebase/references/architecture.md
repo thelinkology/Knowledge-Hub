@@ -48,6 +48,7 @@ Claude Code kb_sync.py ─► GET app/api/v1/knowledge/kb/[product] (manifest + 
 | `20261208000200_personal_api_keys.sql` | `api_keys.owner_id`: personal keys (Claude Code) that act as their owner on client workspaces; never revealable, always all clients; deleted with the person |
 | `20261208000300_kb_import.sql` | Imported product knowledge bases: `collections.locked` + `collections.source` (product code, one per product), `articles.source_path` / `library_assets.source_path` (the file it came from; unique per collection / product) |
 | `20261209000100_kb_files.sql` | `kb_files` + private `kb-files` bucket: a product KB file for file, exactly as imported (any type; bytes at `<product id>/<sha256>`), replaced as a whole by each import in one transaction (`replace_kb_files`, service role only); server-only (no RLS read). What Claude Code copies into `kb/` |
+| `20261210000100_claude_code_setup_guide.sql` | Built-in shared guide "Claude Code: first-time setup" (install, key and setx lines, client folder) as an **internal draft** in the draft collection "Consultant guides (internal)" (fixed ids `5e7a0000-…`): drafts reach editors and Claude Code (personal keys) only, never client viewers or Copilot Studio, so keep consultant-only guides there as drafts |
 
 | Table | Notes |
 |---|---|
@@ -209,6 +210,6 @@ trigger, RLS, `save_article` versioning and `search_knowledge` scoping; `clientA
 scoping; `articleTree.test.ts` the sub-article tree checks; `diagramComponents.test.ts`; `sampleData.test.ts` seed data;
 `clientWorkspace.test.ts` instructions versioning, file versions / frozen builds / safe paths, decision numbering and
 revisions, and that client viewers see none of a client's workspace; `clientAccess.test.ts` also personal keys;
-`kbImport.test.ts` imported-KB keys and path checks; `kbFiles.test.ts` KB files (one per path, safe paths, server-only).
+`kbImport.test.ts` imported-KB keys and path checks; `kbFiles.test.ts` KB files (one per path, safe paths, server-only). `claudeCodeSetupGuide.test.ts` the built-in guide (internal draft; editors read it, viewers don't).
 
 Import a product KB (administrator's personal key): `KH_API=https://<hub>/api/v1 KH_API_KEY=kh_… node scripts/import-kb.mjs <folder> --product=acterys [--dry-run]`. It makes the articles / library scripts, then replaces the hub's copy of the files (`POST /knowledge/kb/<product>/prepare` → PUT new content → `POST /knowledge/kb/<product>`). Consultants never read the KB from anywhere else.

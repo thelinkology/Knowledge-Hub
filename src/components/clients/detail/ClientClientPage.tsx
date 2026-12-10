@@ -78,12 +78,12 @@ function ClientView({ client }: { client: Client }) {
 
     const tabs: ClientTab[] = [
         'overview',
+        'instructions',
+        ...(canRequirements ? (['intakes', 'brds'] as const) : []),
+        'decisions',
+        'files',
         'knowledge',
         'library',
-        ...(canRequirements ? (['intakes', 'brds'] as const) : []),
-        'instructions',
-        'files',
-        'decisions',
     ]
     const requested = searchParams.get('tab') as ClientTab | null
     const tab: ClientTab = requested && tabs.includes(requested) ? requested : 'overview'
@@ -207,11 +207,8 @@ function ClientView({ client }: { client: Client }) {
                     <Tabs.TabNav value="overview" icon={<InfoIcon />}>
                         Overview
                     </Tabs.TabNav>
-                    <Tabs.TabNav value="knowledge" icon={navigationIcon.knowledge} disabled={editing}>
-                        Knowledge
-                    </Tabs.TabNav>
-                    <Tabs.TabNav value="library" icon={navigationIcon.library} disabled={editing}>
-                        Library
+                    <Tabs.TabNav value="instructions" icon={navigationIcon.agent} disabled={editing}>
+                        Instructions
                     </Tabs.TabNav>
                     {canRequirements && (
                         <Tabs.TabNav value="intakes" icon={navigationIcon.intake} disabled={editing}>
@@ -223,14 +220,17 @@ function ClientView({ client }: { client: Client }) {
                             BRDs
                         </Tabs.TabNav>
                     )}
-                    <Tabs.TabNav value="instructions" icon={navigationIcon.agent} disabled={editing}>
-                        Instructions
+                    <Tabs.TabNav value="decisions" icon={navigationIcon.decisions} disabled={editing}>
+                        Decision log
                     </Tabs.TabNav>
                     <Tabs.TabNav value="files" icon={navigationIcon.folder} disabled={editing}>
                         Builds &amp; files
                     </Tabs.TabNav>
-                    <Tabs.TabNav value="decisions" icon={navigationIcon.decisions} disabled={editing}>
-                        Decision log
+                    <Tabs.TabNav value="knowledge" icon={navigationIcon.knowledge} disabled={editing}>
+                        Knowledge
+                    </Tabs.TabNav>
+                    <Tabs.TabNav value="library" icon={navigationIcon.library} disabled={editing}>
+                        Library
                     </Tabs.TabNav>
                 </Tabs.TabList>
                 <Tabs.TabContent value="overview">
