@@ -1464,6 +1464,7 @@ export type Database = {
                     search: unknown | null
                     diagram: Json
                     source_path: string | null
+                    folder: string
                 }
                 Insert: {
                     id?: string
@@ -1485,6 +1486,7 @@ export type Database = {
                     search?: unknown | null
                     diagram?: Json
                     source_path?: string | null
+                    folder?: string
                 }
                 Update: {
                     id?: string
@@ -1506,6 +1508,7 @@ export type Database = {
                     search?: unknown | null
                     diagram?: Json
                     source_path?: string | null
+                    folder?: string
                 }
                 Relationships: [
                     {

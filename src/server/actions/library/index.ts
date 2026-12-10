@@ -14,11 +14,19 @@ import {
 } from './mappers'
 import { getPublishIssues } from '@/utils/articleValidation'
 import { summarizeDiagram } from '@/utils/diagram'
+import { normalizeFolder } from '@/utils/folders'
 import { parseDiagram, type DiagramSummary } from '@/@types/library/Diagram'
 import { ConflictError, DataError, ForbiddenError, NotFoundError } from '@/@types/errors'
 import { hasPermission } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
-import type { Asset, AssetsQuery, AssetSummary, NewAssetInput, SaveAssetInput } from '@/@types/library/Asset'
+import type {
+    Asset,
+    AssetsQuery,
+    AssetSummary,
+    MoveAssetInput,
+    NewAssetInput,
+    SaveAssetInput,
+} from '@/@types/library/Asset'
 import type { AssetEditorData } from '@/@types/library/AssetEditor'
 
 /*
@@ -81,7 +89,8 @@ export async function getAssets(user: SessionUser, query: AssetsQuery): Promise<
         .from('library_assets')
         .select(ASSET_SUMMARY_SELECT)
         .order('updated_at', { ascending: false })
-        .limit(300)
+        // Everything an editor files into folders (the page browses them in the browser)
+        .limit(1000)
     if (!canEdit(user)) q = q.eq('status', 'published')
     else if (query.status) q = q.eq('status', query.status)
     else q = q.neq('status', 'archived')
@@ -149,8 +158,16 @@ async function assertAssetUnlocked(user: SessionUser, assetId: string) {
     }
 }
 
+/** A folder as typed, or a 400 saying what's wrong with it */
+function checkedFolder(raw: string) {
+    const result = normalizeFolder(raw)
+    if (!result.ok) throw new DataError(result.reason, 'INVALID_FOLDER')
+    return result.folder
+}
+
 export async function createAsset(user: SessionUser, input: NewAssetInput): Promise<Asset> {
     await checkPlacement(input)
+    const folder = checkedFolder(input.folder)
     const inserted = unwrap(
         await supabaseAdmin()
             .from('library_assets')
@@ -159,6 +176,7 @@ export async function createAsset(user: SessionUser, input: NewAssetInput): Prom
                 kind: input.kind,
                 client_id: input.clientId,
                 product_id: input.productId,
+                folder,
                 created_by: user.id,
                 updated_by: user.id,
             })
@@ -214,6 +232,21 @@ export async function saveAsset(user: SessionUser, assetId: string, input: SaveA
         await recordAudit(user.id, `asset.${input.status}`, 'asset', assetId, { title: input.title })
     }
     return getAssetEditor(assetId)
+}
+
+/** Files the asset in another folder ('' = the top level); its content and status don't change */
+export async function moveAsset(user: SessionUser, assetId: string, input: MoveAssetInput): Promise<Asset> {
+    const asset = await loadAsset(assetId)
+    if (!asset) throw notFound()
+    await assertAssetUnlocked(user, assetId)
+    const folder = checkedFolder(input.folder)
+    if (folder !== asset.folder) {
+        check(
+            await supabaseAdmin().from('library_assets').update({ folder, updated_by: user.id }).eq('id', assetId),
+            'move the asset',
+        )
+    }
+    return (await loadAsset(assetId)) as Asset
 }
 
 export async function deleteAsset(user: SessionUser, assetId: string) {

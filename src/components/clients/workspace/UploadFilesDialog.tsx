@@ -63,6 +63,10 @@ export default function UploadFilesDialog({ clientId, builds, target, onClose, o
         ...(inBuild
             ? BUILD_FOLDERS.map((f) => ({ value: f, label: BUILD_FOLDER_LABEL[f] }))
             : PROJECT_FOLDERS.map((f) => ({ value: f, label: PROJECT_FOLDER_LABEL[f] }))),
+        // Opened from inside a subfolder (docs/call-notes): offer it while uploading to that build or project
+        ...(target.folder && (target.buildId ?? PROJECT) === destination && target.folder.includes('/')
+            ? [{ value: target.folder, label: `${target.folder}/` }]
+            : []),
     ]
     const [folder, setFolder] = useState(target.folder ?? (inBuild ? 'scripts' : 'docs'))
     const [files, setFiles] = useState<File[]>([])

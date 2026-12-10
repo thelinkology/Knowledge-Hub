@@ -1,7 +1,14 @@
 import useSWR, { type SWRConfiguration } from 'swr'
 import api from '@/services/api'
 import { tryParseDate } from '@/utils/parse'
-import type { Asset, AssetsQuery, AssetSummary, NewAssetInput, SaveAssetInput } from '@/@types/library/Asset'
+import type {
+    Asset,
+    AssetsQuery,
+    AssetSummary,
+    MoveAssetInput,
+    NewAssetInput,
+    SaveAssetInput,
+} from '@/@types/library/Asset'
 import type { AssetEditorData } from '@/@types/library/AssetEditor'
 import type { DiagramComponent, DiagramComponentInput } from '@/@types/library/DiagramComponent'
 
@@ -62,6 +69,10 @@ export const useSWRAssetEditor = (assetId: string | null, config?: SWRConfigurat
 /** Saves the editor's form, including the status (publish / unpublish / archive) */
 export const apiSaveAsset = async (assetId: string, input: SaveAssetInput) =>
     ensureEditor(await api.fetchJson<AssetEditorData>({ method: 'put', url: getAssetUrl(assetId), data: input }))
+
+/** Files the asset in another folder ('' = the top level) */
+export const apiMoveAsset = async (assetId: string, input: MoveAssetInput) =>
+    ensureAsset(await api.fetchJson<Asset>({ method: 'put', url: `${getAssetUrl(assetId)}/folder`, data: input }))
 
 export const apiDeleteAsset = (assetId: string) => api.fetchJson<void>({ method: 'delete', url: getAssetUrl(assetId) })
 

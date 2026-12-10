@@ -115,6 +115,12 @@ export const apiDeleteClientFile = (clientId: string, fileId: string, permanent 
 export const apiUndeleteClientFile = async (clientId: string, fileId: string) =>
     ensureFile(await api.fetchJson<ClientFile>({ method: 'post', url: `${fileUrl(clientId, fileId)}/undelete` }))
 
+/** Moves the file to another folder of its build or the project ('' = top level) */
+export const apiMoveClientFile = async (clientId: string, fileId: string, folder: string) =>
+    ensureFile(
+        await api.fetchJson<ClientFile>({ method: 'post', url: `${fileUrl(clientId, fileId)}/move`, data: { folder } }),
+    )
+
 export const useSWRClientFileVersions = (clientId: string, fileId: string | null) =>
     useSWR(fileId ? `${fileUrl(clientId, fileId)}/versions` : null, async () =>
         (

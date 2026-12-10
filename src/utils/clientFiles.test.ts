@@ -1,9 +1,12 @@
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
+    checkFileFolder,
     checkFileLocation,
     clientFileStoragePath,
     contentKindOf,
+    fileFolderChoices,
+    foldersInside,
     filePreviewKind,
     formatBytes,
     HAR_WARNING,
@@ -221,5 +224,63 @@ describe('file preview', () => {
         expect(filePreviewKind('pbip/report.zip', 'zip', 100)).toBeNull()
         expect(filePreviewKind('docs/spec.pdf', 'binary', 100)).toBeNull()
         expect(filePreviewKind('scripts/02_data.sql', 'text', MAX_PREVIEW_BYTES + 1)).toBeNull()
+    })
+})
+
+describe('moving files between folders', () => {
+    it('allows the standard folders, their subfolders and the top level', () => {
+        expect(checkFileFolder(true, 'docs/call-notes')).toEqual({ ok: true, folder: 'docs/call-notes' })
+        expect(checkFileFolder(true, '')).toEqual({ ok: true, folder: '' })
+        expect(checkFileFolder(false, 'sync\\schema')).toEqual({ ok: true, folder: 'sync/schema' })
+    })
+
+    it('refuses folders a build or the project doesn’t have', () => {
+        expect(checkFileFolder(true, 'sync').ok).toBe(false)
+        expect(checkFileFolder(false, 'scripts').ok).toBe(false)
+        expect(checkFileFolder(true, 'docs/../x').ok).toBe(false)
+    })
+
+    it('offers the standard folders plus those in use', () => {
+        expect(fileFolderChoices(true, ['README.md', 'docs/notes/a.md', 'scripts/01.sql'])).toEqual([
+            'docs',
+            'docs/notes',
+            'pbip',
+            'scripts',
+            'tests',
+        ])
+        expect(fileFolderChoices(false, [])).toEqual(['docs', 'sync'])
+    })
+})
+
+describe('file browser folders', () => {
+    const files = [
+        { path: 'README.md', sizeBytes: 10 },
+        { path: 'docs/a.md', sizeBytes: 100 },
+        { path: 'docs/call-notes/b.md', sizeBytes: 50 },
+        { path: 'docs/call-notes/2026/c.md', sizeBytes: 5 },
+        { path: 'scripts/01.sql', sizeBytes: 1000 },
+    ]
+
+    it('lists the folders directly inside, counting everything below them', () => {
+        expect(foldersInside(files, '')).toEqual([
+            { path: 'docs', name: 'docs', fileCount: 3, sizeBytes: 155 },
+            { path: 'scripts', name: 'scripts', fileCount: 1, sizeBytes: 1000 },
+        ])
+        expect(foldersInside(files, 'docs')).toEqual([
+            { path: 'docs/call-notes', name: 'call-notes', fileCount: 2, sizeBytes: 55 },
+        ])
+        expect(foldersInside(files, 'scripts')).toEqual([])
+    })
+
+    it('shows standard folders even when empty, only at their own level', () => {
+        expect(
+            foldersInside(files, '', ['docs', 'pbip', 'scripts', 'tests']).map((f) => [f.name, f.fileCount]),
+        ).toEqual([
+            ['docs', 3],
+            ['pbip', 0],
+            ['scripts', 1],
+            ['tests', 0],
+        ])
+        expect(foldersInside(files, 'docs', ['pbip'])).toHaveLength(1)
     })
 })

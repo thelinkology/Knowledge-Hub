@@ -24,10 +24,12 @@ interface NewAssetDialogProps {
     defaultKind?: AssetKind | null
     /** On a client's page: the asset belongs to this client (no client picker) */
     client?: ClientOption
+    /** The folder being browsed: the asset is made there ('' = the top level) */
+    folder?: string
 }
 
 /** Creates a draft asset and opens its editor */
-export default function NewAssetDialog({ onClose, defaultKind, client }: NewAssetDialogProps) {
+export default function NewAssetDialog({ onClose, defaultKind, client, folder = '' }: NewAssetDialogProps) {
     const router = useRouter()
     const products = useProductsStore((s) => s.data)
     const clients = useClientOptionsStore((s) => s.data)
@@ -57,6 +59,7 @@ export default function NewAssetDialog({ onClose, defaultKind, client }: NewAsse
                 kind: values.kind,
                 clientId: values.clientId || null,
                 productId: values.productId || null,
+                folder,
             })
             toastSuccess('Draft created. Add the details, then publish it.', { duration: 4000 })
             router.push(getAssetEditPath(asset.id))
@@ -70,7 +73,7 @@ export default function NewAssetDialog({ onClose, defaultKind, client }: NewAsse
             isOpen
             onClose={onClose}
             type="info"
-            title={client ? `New asset for ${client.name}` : 'New library asset'}
+            title={(client ? `New asset for ${client.name}` : 'New library asset') + (folder ? ` in ${folder}` : '')}
             confirmText="Create and edit"
             confirmForm={FORM_ID}
             loading={isSubmitting}

@@ -1,24 +1,54 @@
 'use client'
 
 import { useState } from 'react'
-import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Checkbox from '@/components/ui/Checkbox'
 import Tag from '@/components/ui/Tag'
 import { toastError, toastSuccess } from '@/components/ui/toast/toast'
 import ConfirmDialog from '@/components/shared/ConfirmDialog'
-import EmptyState from '@/components/shared/EmptyState'
+import Dropdown from '@/components/ui/Dropdown'
+import Segment from '@/components/ui/Segment'
+import Table from '@/components/ui/Table'
+import Breadcrumbs, { type BreadcrumbItem } from '@/components/ui/Breadcrumbs'
+import FolderTile from '@/components/shared/FolderTile'
+import MoveToFolderDialog from '@/components/shared/MoveToFolderDialog'
 import ErrorState from '@/components/shared/ErrorState'
 import Loading from '@/components/shared/Loading'
 import { ProductTag } from '@/components/shared/KnowledgeTags'
 import BuildDialog from '@/components/clients/workspace/BuildDialog'
-import ClientFileTable from '@/components/clients/workspace/ClientFileTable'
+import FileBrowser, { type FileBrowserView } from '@/components/clients/workspace/FileBrowser'
 import FileVersionsDialog from '@/components/clients/workspace/FileVersionsDialog'
 import FilePreviewDialog from '@/components/clients/workspace/FilePreviewDialog'
-import FilesOverview, { folderAnchor } from '@/components/clients/workspace/FilesOverview'
+import RecentFiles from '@/components/clients/workspace/RecentFiles'
 import UploadFilesDialog, { type UploadTarget } from '@/components/clients/workspace/UploadFilesDialog'
-import navigationIcon, { AddIcon, DeleteIcon, EditIcon, UploadIcon } from '@/configs/icons.config'
-import { apiDeleteBuild, apiDeleteClientFile, apiUndeleteClientFile, useSWRClientFiles } from '@/services/clientFiles'
+import {
+    AddIcon,
+    DeleteIcon,
+    EditIcon,
+    FolderIcon,
+    GridViewIcon,
+    ListViewIcon,
+    LockedIcon,
+    MoreIcon,
+    UploadIcon,
+} from '@/configs/icons.config'
+import {
+    apiDeleteBuild,
+    apiDeleteClientFile,
+    apiMoveClientFile,
+    apiUndeleteClientFile,
+    useSWRClientFiles,
+} from '@/services/clientFiles'
+import {
+    BUILD_FOLDERS,
+    PROJECT_FOLDERS,
+    checkFileFolder,
+    fileCountLabel,
+    fileFolderChoices,
+    fileNameOf,
+    formatBytes,
+} from '@/utils/clientFiles'
+import { folderName, folderTrail, parentFolderOf } from '@/utils/folders'
 import { useProductsStore } from '@/stores/AppStores'
 import { formatDate } from '@/utils/dates'
 import { tryGetErrorMessage } from '@/utils/errors'
@@ -29,6 +59,8 @@ import {
     type ClientBuild,
     type ClientFile,
 } from '@/@types/clientFiles/ClientWorkspace'
+
+const { THead, TBody, Tr, Th, Td } = Table
 
 interface ClientFilesTabProps {
     client: { id: string; name: string; productIds: string[] }
@@ -50,8 +82,12 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
     const [deletingBuild, setDeletingBuild] = useState<ClientBuild | null>(null)
     const [history, setHistory] = useState<ClientFile | null>(null)
     const [opened, setOpened] = useState<ClientFile | null>(null)
+    const [moving, setMoving] = useState<ClientFile | null>(null)
     const [deletingFile, setDeletingFile] = useState<ClientFile | null>(null)
     const [busy, setBusy] = useState(false)
+    // Where the browser is: null = the top (project files and builds as folders)
+    const [place, setPlace] = useState<{ buildId: string | null; folder: string } | null>(null)
+    const [view, setView] = useState<FileBrowserView>('grid')
 
     if (error && !data) {
         return (
@@ -86,10 +122,10 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
         }
     }
 
-    const tableProps = {
-        clientId: client.id,
+    const actions = {
         onOpen: setOpened,
         onHistory: setHistory,
+        onMove: setMoving,
         onNewVersion: (file: ClientFile) => setUpload({ buildId: file.buildId, path: file.path }),
         onDelete: setDeletingFile,
         onUndelete: (file: ClientFile) =>
@@ -100,130 +136,247 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
             ),
     }
 
+    // The build being browsed (null = project files); a place whose build was deleted falls back to the top
+    const placeBuild = place?.buildId ? (data.builds.find((b) => b.id === place.buildId) ?? null) : null
+    const at = place && (!place.buildId || placeBuild) ? place : null
+    const placeWritable = canManage && (placeBuild?.status ?? 'in_progress') === 'in_progress'
+    const summaryOf = (files: ClientFile[]) =>
+        `${fileCountLabel(files.length)}${files.length ? ` · ${formatBytes(files.reduce((sum, f) => sum + f.sizeBytes, 0))}` : ''}`
+
+    const crumbs: BreadcrumbItem[] = [
+        { label: 'Builds & files', onSelect: () => setPlace(null) },
+        ...(at
+            ? [
+                  {
+                      label: placeBuild ? `Build ${placeBuild.tag}` : 'Project files',
+                      onSelect: () => setPlace({ buildId: at.buildId, folder: '' }),
+                  },
+                  ...folderTrail(at.folder).map((path) => ({
+                      label: folderName(path),
+                      onSelect: () => setPlace({ buildId: at.buildId, folder: path }),
+                  })),
+              ]
+            : []),
+    ]
+
+    const buildMenu = (build: ClientBuild) =>
+        canManage && (
+            <Dropdown
+                placement="bottom-end"
+                renderTitle={
+                    <Button
+                        size="xs"
+                        variant="plain"
+                        icon={<MoreIcon />}
+                        aria-label={`Actions for build ${build.tag}`}
+                        title="Actions"
+                    />
+                }
+            >
+                <Dropdown.Item eventKey="edit" onClick={() => setEditingBuild(build)}>
+                    <span className="flex items-center gap-2">
+                        <EditIcon aria-hidden className="text-lg" /> Edit build
+                    </span>
+                </Dropdown.Item>
+                {build.status === 'in_progress' && (
+                    <Dropdown.Item eventKey="delete" onClick={() => setDeletingBuild(build)}>
+                        <span className="flex items-center gap-2">
+                            <DeleteIcon aria-hidden className="text-lg" /> Delete build
+                        </span>
+                    </Dropdown.Item>
+                )}
+            </Dropdown>
+        )
+
+    const top = [
+        {
+            key: 'project',
+            buildId: null,
+            name: 'Project files',
+            badge: null,
+            files: filesOf(null),
+            started: null,
+            menu: null,
+        },
+        ...data.builds.map((build) => ({
+            key: build.id,
+            buildId: build.id as string | null,
+            name: `Build ${build.tag}`,
+            badge: (
+                <Tag className={buildStatusTagClass[build.status]}>
+                    {build.status !== 'in_progress' && <LockedIcon aria-hidden className="mr-1" />}
+                    {buildStatusLabel[build.status]}
+                </Tag>
+            ),
+            files: filesOf(build.id),
+            started: build.createdAt,
+            menu: buildMenu(build),
+        })),
+    ]
+
     return (
         <div className="space-y-6">
-            <FilesOverview builds={data.builds} files={data.files.filter((f) => !f.deletedAt)} onOpen={setOpened} />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <Breadcrumbs items={crumbs} className="text-base font-semibold" />
+                <span className="flex flex-wrap items-center gap-2">
+                    {deletedCount > 0 && (
+                        <Checkbox checked={showDeleted} onChange={(checked) => setShowDeleted(checked)}>
+                            Show deleted ({deletedCount})
+                        </Checkbox>
+                    )}
+                    <Segment
+                        size="sm"
+                        value={view}
+                        onChange={(value) => {
+                            if (value === 'grid' || value === 'list') setView(value)
+                        }}
+                        aria-label="View"
+                    >
+                        <Segment.Item value="grid" type="button" aria-label="Grid view" title="Grid view">
+                            <GridViewIcon aria-hidden className="text-lg" />
+                        </Segment.Item>
+                        <Segment.Item value="list" type="button" aria-label="List view" title="List view">
+                            <ListViewIcon aria-hidden className="text-lg" />
+                        </Segment.Item>
+                    </Segment>
+                    {!at && canManage && (
+                        <Button size="sm" icon={<AddIcon />} onClick={() => setEditingBuild('new')}>
+                            New build
+                        </Button>
+                    )}
+                    {(at ? placeWritable : canManage) && (
+                        <Button
+                            size="sm"
+                            variant="solid"
+                            icon={<UploadIcon />}
+                            onClick={() =>
+                                setUpload(
+                                    at ? { buildId: at.buildId, folder: at.folder || undefined } : { buildId: null },
+                                )
+                            }
+                        >
+                            Upload
+                        </Button>
+                    )}
+                </span>
+            </div>
 
-            <Card
-                id={folderAnchor(null)}
-                tabIndex={-1}
-                className="scroll-mt-24 outline-none"
-                bodyClass="p-0"
-                header={{
-                    content: (
-                        <div>
-                            <span>Project files</span>
-                            <p className="mt-0.5 text-sm font-normal text-gray-500 dark:text-gray-400">
+            {!at ? (
+                <>
+                    <RecentFiles
+                        builds={data.builds}
+                        files={data.files.filter((f) => !f.deletedAt)}
+                        onOpen={setOpened}
+                    />
+                    <section aria-labelledby="file-folders-heading">
+                        <h5 id="file-folders-heading" className="mb-3">
+                            Folders
+                        </h5>
+                        {view === 'grid' ? (
+                            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                                {top.map((entry) => (
+                                    <li key={entry.key}>
+                                        <FolderTile
+                                            name={entry.name}
+                                            badge={entry.badge}
+                                            meta={summaryOf(entry.files)}
+                                            onOpen={() => setPlace({ buildId: entry.buildId, folder: '' })}
+                                            action={entry.menu}
+                                        />
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-700">
+                                <Table hoverable>
+                                    <THead>
+                                        <Tr>
+                                            <Th>Name</Th>
+                                            <Th>Status</Th>
+                                            <Th>Files</Th>
+                                            <Th>Started</Th>
+                                            <Th>
+                                                <span className="sr-only">Actions</span>
+                                            </Th>
+                                        </Tr>
+                                    </THead>
+                                    <TBody>
+                                        {top.map((entry) => (
+                                            <Tr key={entry.key}>
+                                                <Td>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPlace({ buildId: entry.buildId, folder: '' })}
+                                                        className="flex items-center gap-3 rounded-lg text-left font-semibold text-gray-900 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-gray-100"
+                                                    >
+                                                        <FolderIcon
+                                                            aria-hidden
+                                                            className="shrink-0 text-3xl text-warning"
+                                                        />
+                                                        {entry.name}
+                                                    </button>
+                                                </Td>
+                                                <Td>{entry.badge ?? <span className="text-gray-400">—</span>}</Td>
+                                                <Td className="whitespace-nowrap">{summaryOf(entry.files)}</Td>
+                                                <Td className="whitespace-nowrap">
+                                                    {entry.started ? formatDate(entry.started) : '—'}
+                                                </Td>
+                                                <Td className="text-right">{entry.menu}</Td>
+                                            </Tr>
+                                        ))}
+                                    </TBody>
+                                </Table>
+                            </div>
+                        )}
+                        {data.builds.length === 0 && (
+                            <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
+                                No builds yet. Each build is one numbered package (v01, v02 …) with its scripts, zipped
+                                PBIP, docs, tests and BUILD_MANIFEST.md. Start one with New build when the first slice
+                                is ready.
+                            </p>
+                        )}
+                    </section>
+                </>
+            ) : (
+                <>
+                    {!at.folder &&
+                        (placeBuild ? (
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <span className="flex flex-wrap items-center gap-2">
+                                        <Tag className={buildStatusTagClass[placeBuild.status]}>
+                                            {buildStatusLabel[placeBuild.status]}
+                                        </Tag>
+                                        {placeBuild.productId && (
+                                            <ProductTag productId={placeBuild.productId} products={products} />
+                                        )}
+                                    </span>
+                                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                                        {placeBuild.summary || 'No summary.'} Started {formatDate(placeBuild.createdAt)}
+                                        {placeBuild.createdByName && ` by ${placeBuild.createdByName}`}.
+                                        {placeBuild.status !== 'in_progress' && ' Delivered builds are frozen.'}
+                                    </p>
+                                </div>
+                                {buildMenu(placeBuild)}
+                            </div>
+                        ) : (
+                            <p className="text-sm text-gray-500 dark:text-gray-400">
                                 {client.name}’s own folder: <code>docs/</code> for sync reports and documentation,{' '}
                                 <code>sync/</code> for schema dumps, live definitions, the client’s PBIX and call
                                 transcripts (editors and build agents only). Every upload is kept as a version.
                             </p>
-                        </div>
-                    ),
-                    extra: (
-                        <span className="flex flex-wrap items-center gap-2">
-                            {deletedCount > 0 && (
-                                <Checkbox checked={showDeleted} onChange={(checked) => setShowDeleted(checked)}>
-                                    Show deleted ({deletedCount})
-                                </Checkbox>
-                            )}
-                            {canManage && (
-                                <Button size="sm" icon={<UploadIcon />} onClick={() => setUpload({ buildId: null })}>
-                                    Upload
-                                </Button>
-                            )}
-                        </span>
-                    ),
-                }}
-            >
-                <ClientFileTable {...tableProps} files={filesOf(null)} writable={canManage} />
-            </Card>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <h5>Builds</h5>
-                {canManage && (
-                    <Button size="sm" variant="solid" icon={<AddIcon />} onClick={() => setEditingBuild('new')}>
-                        New build
-                    </Button>
-                )}
-            </div>
-
-            {data.builds.length === 0 ? (
-                <EmptyState
-                    icon={navigationIcon.folder}
-                    title="No builds yet"
-                    description="Each build is one numbered package (v01, v02 …) with its scripts, zipped PBIP, docs, tests and BUILD_MANIFEST.md. Start one when the first slice is ready."
-                    action={
-                        canManage && (
-                            <Button size="sm" icon={<AddIcon />} onClick={() => setEditingBuild('new')}>
-                                New build
-                            </Button>
-                        )
-                    }
-                />
-            ) : (
-                data.builds.map((build) => {
-                    const open = build.status === 'in_progress'
-                    return (
-                        <Card
-                            key={build.id}
-                            id={folderAnchor(build)}
-                            tabIndex={-1}
-                            className="scroll-mt-24 outline-none"
-                            bodyClass="p-0"
-                            header={{
-                                content: (
-                                    <div>
-                                        <span className="flex flex-wrap items-center gap-2">
-                                            Build {build.tag}
-                                            <Tag className={buildStatusTagClass[build.status]}>
-                                                {buildStatusLabel[build.status]}
-                                            </Tag>
-                                            {build.productId && (
-                                                <ProductTag productId={build.productId} products={products} />
-                                            )}
-                                        </span>
-                                        <p className="mt-0.5 text-sm font-normal text-gray-500 dark:text-gray-400">
-                                            {build.summary || 'No summary.'} Started {formatDate(build.createdAt)}
-                                            {build.createdByName && ` by ${build.createdByName}`}.
-                                        </p>
-                                    </div>
-                                ),
-                                extra: canManage && (
-                                    <span className="flex gap-1">
-                                        {open && (
-                                            <Button
-                                                size="sm"
-                                                icon={<UploadIcon />}
-                                                onClick={() => setUpload({ buildId: build.id })}
-                                            >
-                                                Upload
-                                            </Button>
-                                        )}
-                                        <Button
-                                            size="sm"
-                                            variant="plain"
-                                            icon={<EditIcon />}
-                                            aria-label={`Edit build ${build.tag}`}
-                                            onClick={() => setEditingBuild(build)}
-                                        />
-                                        {open && (
-                                            <Button
-                                                size="sm"
-                                                variant="plain"
-                                                icon={<DeleteIcon />}
-                                                aria-label={`Delete build ${build.tag}`}
-                                                onClick={() => setDeletingBuild(build)}
-                                            />
-                                        )}
-                                    </span>
-                                ),
-                            }}
-                        >
-                            <ClientFileTable {...tableProps} files={filesOf(build.id)} writable={canManage && open} />
-                        </Card>
-                    )
-                })
+                        ))}
+                    <FileBrowser
+                        clientId={client.id}
+                        files={filesOf(at.buildId)}
+                        folder={at.folder}
+                        standardFolders={placeWritable ? (at.buildId ? BUILD_FOLDERS : PROJECT_FOLDERS) : []}
+                        view={view}
+                        writable={placeWritable}
+                        onOpenFolder={(folder) => setPlace({ buildId: at.buildId, folder })}
+                        {...actions}
+                    />
+                </>
             )}
 
             {upload && (
@@ -243,6 +396,27 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
                     build={editingBuild === 'new' ? null : editingBuild}
                     onClose={() => setEditingBuild(null)}
                     onSaved={refresh}
+                />
+            )}
+            {moving && (
+                <MoveToFolderDialog
+                    itemName={fileNameOf(moving.path)}
+                    currentFolder={parentFolderOf(moving.path)}
+                    folders={fileFolderChoices(
+                        !!moving.buildId,
+                        data.files.filter((f) => f.buildId === moving.buildId).map((f) => f.path),
+                    )}
+                    rootLabel={
+                        moving.buildId ? `Top of build ${buildOf(moving)?.tag ?? ''}` : 'Top of the project folder'
+                    }
+                    check={(folder) => checkFileFolder(!!moving.buildId, folder)}
+                    newFolderExample="call-notes"
+                    onMove={async (folder) => {
+                        const moved = await apiMoveClientFile(client.id, moving.id, folder)
+                        toastSuccess(`Moved to ${moved.path}.`)
+                        refresh()
+                    }}
+                    onClose={() => setMoving(null)}
                 />
             )}
             {opened && <FilePreviewDialog clientId={client.id} file={opened} onClose={() => setOpened(null)} />}

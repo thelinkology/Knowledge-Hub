@@ -11,6 +11,8 @@
  *                                        plus BUILD_MANIFEST.md and README.md at its top level
  */
 
+import { allFolders, isInFolder, parentFolderOf, type FolderCheck } from '@/utils/folders'
+
 export const MAX_CLIENT_FILE_BYTES = 50 * 1024 * 1024
 
 /** The folders inside a build */
@@ -76,6 +78,65 @@ export const extensionOf = (path: string) =>
     fileNameOf(path)
         .toLowerCase()
         .match(/\.([a-z0-9]+)$/)?.[1] ?? ''
+
+/**
+ * Whether files may be moved into `folder` ('' = the top level): the same rules as uploading there
+ * (a build's scripts/ pbip/ docs/ tests/, the project's docs/ sync/, and their subfolders).
+ */
+export function checkFileFolder(inBuild: boolean, folder: string): FolderCheck {
+    if (!folder.trim()) return { ok: true, folder: '' }
+    const normalized = normalizeFilePath(folder)
+    if (!normalized.ok) return normalized
+    if (normalized.path.split('/').length >= MAX_DEPTH) {
+        return { ok: false, reason: `Folders can be ${MAX_DEPTH - 1} levels deep at most.` }
+    }
+    const location = checkFileLocation(inBuild, `${normalized.path}/file`)
+    return location.ok ? { ok: true, folder: normalized.path } : location
+}
+
+/** The folders files can be moved to: the standard ones, plus every subfolder already in use */
+export function fileFolderChoices(inBuild: boolean, paths: readonly string[]): string[] {
+    const standard: readonly string[] = inBuild ? BUILD_FOLDERS : PROJECT_FOLDERS
+    return allFolders([...standard, ...paths.map(parentFolderOf)])
+}
+
+/** "1 file", "3 files", "Empty" */
+export const fileCountLabel = (count: number) => (count === 0 ? 'Empty' : `${count} ${count === 1 ? 'file' : 'files'}`)
+
+/** A folder as the file browser shows it: how many files are in it or below, and their total size */
+export interface FileFolderSummary {
+    path: string
+    name: string
+    fileCount: number
+    sizeBytes: number
+}
+
+/**
+ * The folders directly inside `parent` (`''` = the top of a build or the project folder), from the files'
+ * paths. `always` adds folders that show even when empty (a build's standard folders), as full paths.
+ */
+export function foldersInside(
+    files: readonly { path: string; sizeBytes: number }[],
+    parent: string,
+    always: readonly string[] = [],
+): FileFolderSummary[] {
+    const found = new Map<string, FileFolderSummary>()
+    for (const path of always) {
+        if (parentFolderOf(path) === parent)
+            found.set(path, { path, name: path.slice(path.lastIndexOf('/') + 1), fileCount: 0, sizeBytes: 0 })
+    }
+    for (const file of files) {
+        const folder = parentFolderOf(file.path)
+        if (!folder || folder === parent || !isInFolder(folder, parent)) continue
+        const name = (parent ? folder.slice(parent.length + 1) : folder).split('/')[0]
+        const path = parent ? `${parent}/${name}` : name
+        const entry = found.get(path) ?? { path, name, fileCount: 0, sizeBytes: 0 }
+        entry.fileCount += 1
+        entry.sizeBytes += file.sizeBytes
+        found.set(path, entry)
+    }
+    return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+}
 
 /** How a file opens in the preview: rendered Markdown, a sandboxed HTML page, plain text, or an image */
 export type FilePreviewKind = 'markdown' | 'html' | 'text' | 'image'

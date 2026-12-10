@@ -5,6 +5,8 @@ import { NextIcon } from '@/configs/icons.config'
 export interface BreadcrumbItem {
     label: string
     href?: string
+    /** Instead of a link: what clicking the step does (in-page navigation, such as a folder browser) */
+    onSelect?: () => void
 }
 
 interface BreadcrumbsProps {
@@ -22,7 +24,15 @@ export function Breadcrumbs({ items, className }: BreadcrumbsProps) {
                     return (
                         <li key={`${item.label}-${index}`} className="inline-flex items-center">
                             {index > 0 && <NextIcon className="mx-1 text-gray-400" />}
-                            {isLast || !item.href ? (
+                            {!isLast && item.onSelect ? (
+                                <button
+                                    type="button"
+                                    onClick={item.onSelect}
+                                    className="rounded text-primary hover:underline focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                                >
+                                    {item.label}
+                                </button>
+                            ) : isLast || !item.href ? (
                                 <span
                                     className="text-gray-700 dark:text-gray-200"
                                     aria-current={isLast ? 'page' : undefined}

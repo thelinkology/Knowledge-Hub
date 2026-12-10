@@ -68,6 +68,12 @@ export interface ClientFileVersion {
     createdAt: Date
 }
 
+/** POST /api/clients/[clientId]/files/[fileId]/move: the folder in the same build or project ('' = top level) */
+export const MoveClientFileSchema = z.object({
+    folder: z.string().max(300),
+})
+export type MoveClientFileInput = z.infer<typeof MoveClientFileSchema>
+
 /** GET /api/clients/[clientId]/files/[fileId]/preview: the current version's text, for the preview dialog */
 export interface ClientFilePreview {
     path: string

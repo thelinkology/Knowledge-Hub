@@ -1,4 +1,5 @@
 import 'server-only'
+import { importedFolderOf } from '@/utils/folders'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { check, toAppError, unwrap, unwrapMaybe } from '@/server/data/supabase/errors'
 import { recordAudit } from '@/server/actions/audit'
@@ -275,6 +276,8 @@ async function importAsset(
                     // Data shapes (JSON, DAX measures) are templates to copy; the rest are scripts to run
                     kind: codeLanguage === 'json' || codeLanguage === 'dax' ? 'template' : 'script',
                     product_id: product.id,
+                    // Filed like the knowledge base (an administrator may move it; re-imports keep the folder)
+                    folder: importedFolderOf(path),
                     status: 'draft',
                     source_path: path,
                     created_by: admin.id,

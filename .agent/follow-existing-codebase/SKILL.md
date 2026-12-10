@@ -48,7 +48,7 @@ Page, component, API route, server action, store, SQL migration, agent endpoint,
 1. `src/components/ui/` — Ecme design-system primitives (Button, Card, Table, Tabs, Form, Select, Dialog, Segment…)
 2. `src/components/shared/` — app composites (ConfirmDialog, EmptyState, ErrorState, Loading, PageSkeleton, PageHeader,
    StatTile, HeroBackdrop, MarkdownContent, DocumentOutline, PublishChecklist, KnowledgeTags, ClientsPicker, UserAvatar,
-   ProductLogo, MilestonesEditor, VersionHistoryDialog, **editor/MarkdownBodyEditor**)
+   ProductLogo, MilestonesEditor, VersionHistoryDialog, MoveToFolderDialog, FolderTile, **editor/MarkdownBodyEditor**)
 3. `src/components/<feature>/` — `knowledge/`, `library/`, `clients/` (+ `workspace/`), `instructions/`, `intakes/`, `brds/`, `admin/`, `home/`,
    `profile/`, `welcome/`; app shell in `template/`
 4. `src/services/<entity>/` — browser API functions + SWR hooks

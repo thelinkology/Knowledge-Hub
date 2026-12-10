@@ -7,7 +7,7 @@ import Card from '@/components/ui/Card'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import Loading from '@/components/shared/Loading'
-import AssetCard from '@/components/library/AssetCard'
+import AssetFolderView from '@/components/library/browse/AssetFolderView'
 import NewAssetDialog from '@/components/library/NewAssetDialog'
 import navigationIcon, { AddIcon } from '@/configs/icons.config'
 import { libraryPath } from '@/configs/app.config'
@@ -28,6 +28,7 @@ export default function ClientLibraryTab({ client }: ClientLibraryTabProps) {
     const assets = useSWRAssets({ clientId: client.id })
     const products = useProductsStore((s) => s.data)
     const [creating, setCreating] = useState(false)
+    const [folder, setFolder] = useState('')
     const list = assets.data ?? []
 
     const newButton = canManage && (
@@ -53,31 +54,33 @@ export default function ClientLibraryTab({ client }: ClientLibraryTabProps) {
                 <ErrorState message={tryGetErrorMessage(assets.error)} onRetry={() => void assets.mutate()} />
             ) : (
                 <Loading loading={assets.isLoading && !assets.data} message="Loading assets…">
-                    {list.length === 0 ? (
-                        <Card>
-                            <EmptyState
-                                icon={navigationIcon.library}
-                                title="No assets for this client yet"
-                                description={
-                                    canManage
-                                        ? `Keep ${client.name}’s scripts, architectures and demo assets here so the next person on the account can reuse them.`
-                                        : `Editors keep ${client.name}’s scripts, architectures and demo assets here.`
-                                }
-                                action={newButton || undefined}
-                            />
-                        </Card>
-                    ) : (
-                        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label={`${client.name} assets`}>
-                            {list.map((asset) => (
-                                <li key={asset.id}>
-                                    <AssetCard asset={asset} products={products} showScope={false} />
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                    <AssetFolderView
+                        assets={list}
+                        products={products}
+                        showScope={false}
+                        canManage={canManage}
+                        rootLabel={client.name}
+                        empty={
+                            <Card>
+                                <EmptyState
+                                    icon={navigationIcon.library}
+                                    title="No assets for this client yet"
+                                    description={
+                                        canManage
+                                            ? `Keep ${client.name}’s scripts, architectures and demo assets here so the next person on the account can reuse them.`
+                                            : `Editors keep ${client.name}’s scripts, architectures and demo assets here.`
+                                    }
+                                    action={newButton || undefined}
+                                />
+                            </Card>
+                        }
+                        onMoved={() => void assets.mutate()}
+                        folder={folder}
+                        onFolderChange={setFolder}
+                    />
                 </Loading>
             )}
-            {creating && <NewAssetDialog client={client} onClose={() => setCreating(false)} />}
+            {creating && <NewAssetDialog client={client} folder={folder} onClose={() => setCreating(false)} />}
         </>
     )
 }

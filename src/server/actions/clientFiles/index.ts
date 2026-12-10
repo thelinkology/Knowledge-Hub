@@ -14,6 +14,7 @@ import { findClient } from '@/server/actions/clients'
 import { knownProductIds } from '@/server/actions/products'
 import { ConflictError, DataError, NotFoundError } from '@/@types/errors'
 import {
+    checkFileFolder,
     checkFileLocation,
     clientFileStoragePath,
     fileNameOf,
@@ -35,6 +36,7 @@ import type {
     ConfirmClientFileInput,
     ContentKind,
     CreateBuildInput,
+    MoveClientFileInput,
     PrepareClientFileInput,
     PreparedClientFile,
     UpdateBuildInput,
@@ -503,6 +505,36 @@ export async function deleteClientFile(user: SessionUser, clientId: string, file
         path: file.path,
         sync: file.isSync,
     })
+}
+
+/**
+ * Moves a file to another folder of the same build (or of the project), keeping its name and every version.
+ * The folder follows the upload rules; a frozen build doesn't change.
+ */
+export async function moveClientFile(
+    user: SessionUser,
+    clientId: string,
+    fileId: string,
+    input: MoveClientFileInput,
+): Promise<ClientFile> {
+    const file = await loadFile(clientId, fileId)
+    await assertFileWritable(clientId, file)
+    const folder = checkFileFolder(!!file.buildId, input.folder)
+    if (!folder.ok) throw new DataError(folder.reason, 'INVALID_FOLDER')
+    const path = folder.folder ? `${folder.folder}/${fileNameOf(file.path)}` : fileNameOf(file.path)
+    if (path === file.path) return file
+    const located = checkFileLocation(!!file.buildId, path)
+    if (!located.ok) throw new DataError(located.reason, 'INVALID_LOCATION')
+    const { error } = await supabaseAdmin().from('client_files').update({ path }).eq('id', fileId)
+    if (error?.code === '23505') {
+        throw new ConflictError(
+            `A file called ${fileNameOf(path)} is already in that folder (perhaps deleted). Rename one of them first.`,
+            'FILE_EXISTS',
+        )
+    }
+    if (error) throw toAppError(error, 'move the file')
+    await recordAudit(user, 'client_file.moved', 'client', clientId, { from: file.path, to: path })
+    return loadFile(clientId, fileId)
 }
 
 /** Brings a deleted file back (its current version as before) */

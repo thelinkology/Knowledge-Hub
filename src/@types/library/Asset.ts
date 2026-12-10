@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_FOLDER_LENGTH } from '@/utils/folders'
 import { TagsSchema } from '@/@types/knowledge/Article'
 import { PUBLISH_STATUSES, type PublishStatus } from '@/@types/shared/PublishStatusOptions'
 import { DiagramSchema, emptyDiagram, type Diagram, type DiagramSummary } from './Diagram'
@@ -69,6 +70,8 @@ export interface AssetSummary {
     clientName: string | null
     productId: string | null
     tags: string[]
+    /** Its library folder ("Power BI/Templates"); '' = the top level */
+    folder: string
     hasCode: boolean
     /** Views and components of a reference architecture's diagram; null when it has none */
     diagramSummary: DiagramSummary | null
@@ -92,6 +95,8 @@ export const NewAssetSchema = z.object({
     kind: z.enum(ASSET_KINDS),
     clientId: z.string().uuid().nullable().default(null),
     productId: z.string().uuid().nullable().default(null),
+    /** The folder it's made in ('' = the top level); checked again by the server */
+    folder: z.string().max(MAX_FOLDER_LENGTH).default(''),
 })
 export type NewAssetInput = z.infer<typeof NewAssetSchema>
 
@@ -116,6 +121,12 @@ export const SaveAssetSchema = z.object({
     status: z.enum(PUBLISH_STATUSES),
 })
 export type SaveAssetInput = z.infer<typeof SaveAssetSchema>
+
+/** PUT /api/assets/[assetId]/folder: '' moves it to the top level */
+export const MoveAssetSchema = z.object({
+    folder: z.string().max(MAX_FOLDER_LENGTH),
+})
+export type MoveAssetInput = z.infer<typeof MoveAssetSchema>
 
 /** GET /api/assets */
 export const AssetsQuerySchema = z.object({

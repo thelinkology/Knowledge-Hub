@@ -11,6 +11,7 @@ import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import Loading from '@/components/shared/Loading'
 import AssetCard from '../AssetCard'
+import AssetFolderView from '@/components/library/browse/AssetFolderView'
 import NewAssetDialog from '../NewAssetDialog'
 import navigationIcon, { AddIcon, SearchIcon } from '@/configs/icons.config'
 import { homePath } from '@/configs/app.config'
@@ -103,6 +104,8 @@ export default function LibraryClientPage() {
     const setQuery = useLibraryStore((s) => s.setQuery)
     const products = useProductsStore((s) => s.data)
     const [creating, setCreating] = useState(false)
+    // The folder being browsed (search looks in all of them)
+    const [folder, setFolder] = useState('')
 
     const counts = useMemo(() => {
         const byKind = Object.fromEntries(ASSET_KINDS.map((kind) => [kind, 0])) as Record<AssetKind, number>
@@ -198,28 +201,53 @@ export default function LibraryClientPage() {
                 <ErrorState message={error} onRetry={() => void refresh()} />
             ) : (
                 <Loading loading={loading && !data} message="Loading the library…">
-                    {visible.length === 0 ? (
-                        <Card>{empty()}</Card>
+                    {query.q ? (
+                        // Searching looks in every folder; each card says where it's filed
+                        visible.length === 0 ? (
+                            <Card>{empty()}</Card>
+                        ) : (
+                            <ul
+                                className={classNames(
+                                    'grid gap-4 sm:grid-cols-2 xl:grid-cols-3',
+                                    validating && 'opacity-70 transition-opacity',
+                                )}
+                                aria-label="Search results"
+                                aria-busy={validating}
+                            >
+                                {visible.map((asset) => (
+                                    <li key={asset.id}>
+                                        <AssetCard asset={asset} products={products} showFolder />
+                                    </li>
+                                ))}
+                            </ul>
+                        )
                     ) : (
-                        <ul
-                            className={classNames(
-                                'grid gap-4 sm:grid-cols-2 xl:grid-cols-3',
-                                validating && 'opacity-70 transition-opacity',
-                            )}
-                            aria-label={query.kind ? assetKindPlural[query.kind] : 'Library assets'}
+                        <div
+                            className={classNames(validating && 'opacity-70 transition-opacity')}
                             aria-busy={validating}
                         >
-                            {visible.map((asset) => (
-                                <li key={asset.id}>
-                                    <AssetCard asset={asset} products={products} />
-                                </li>
-                            ))}
-                        </ul>
+                            <AssetFolderView
+                                assets={visible}
+                                products={products}
+                                canManage={canManage}
+                                rootLabel="Library"
+                                empty={<Card>{empty()}</Card>}
+                                onMoved={() => void refresh()}
+                                folder={folder}
+                                onFolderChange={setFolder}
+                            />
+                        </div>
                     )}
                 </Loading>
             )}
 
-            {creating && <NewAssetDialog onClose={() => setCreating(false)} defaultKind={query.kind} />}
+            {creating && (
+                <NewAssetDialog
+                    onClose={() => setCreating(false)}
+                    defaultKind={query.kind}
+                    folder={query.q ? '' : folder}
+                />
+            )}
         </>
     )
 }

@@ -64,6 +64,7 @@ import {
     TbFilter,
     TbFocusCentered,
     TbFolder,
+    TbDots,
     TbFolderFilled,
     TbFolders,
     TbGavel,
@@ -83,11 +84,13 @@ import {
     TbKey,
     TbKeyOff,
     TbLayoutDashboard,
+    TbLayoutGrid,
     TbLayoutKanban,
     TbLifebuoy,
     TbLink,
     TbList,
     TbListCheck,
+    TbListDetails,
     TbListNumbers,
     TbListTree,
     TbLock,
@@ -220,6 +223,10 @@ export const CommentIcon = TbMessageCircle
 
 // ── File types (client builds & files) ──
 export const FolderIcon = TbFolderFilled
+/** A menu of more actions (…) */
+export const MoreIcon = TbDots
+export const GridViewIcon = TbLayoutGrid
+export const ListViewIcon = TbListDetails
 export const PdfFileIcon = TbFileTypePdf
 export const HtmlFileIcon = TbFileTypeHtml
 export const SqlFileIcon = TbFileTypeSql
