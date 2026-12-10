@@ -468,6 +468,103 @@ export type Database = {
                     },
                 ]
             }
+            chat_conversations: {
+                Row: {
+                    id: string
+                    owner_id: string
+                    title: string
+                    preview: string
+                    system_prompt: string
+                    model: string
+                    search: string | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    owner_id: string
+                    title: string
+                    preview?: string
+                    system_prompt: string
+                    model: string
+                    search?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    owner_id?: string
+                    title?: string
+                    preview?: string
+                    system_prompt?: string
+                    model?: string
+                    search?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'chat_conversations_owner_id_fkey'
+                        columns: ['owner_id']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            chat_messages: {
+                Row: {
+                    id: string
+                    conversation_id: string
+                    position: number
+                    role: Database['public']['Enums']['chat_role']
+                    content: string
+                    api_messages: string
+                    sources: Json
+                    status: Database['public']['Enums']['chat_message_status']
+                    error: string | null
+                    usage: Json | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    conversation_id: string
+                    position: number
+                    role: Database['public']['Enums']['chat_role']
+                    content?: string
+                    api_messages?: string
+                    sources?: Json
+                    status?: Database['public']['Enums']['chat_message_status']
+                    error?: string | null
+                    usage?: Json | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    conversation_id?: string
+                    position?: number
+                    role?: Database['public']['Enums']['chat_role']
+                    content?: string
+                    api_messages?: string
+                    sources?: Json
+                    status?: Database['public']['Enums']['chat_message_status']
+                    error?: string | null
+                    usage?: Json | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'chat_messages_conversation_id_fkey'
+                        columns: ['conversation_id']
+                        isOneToOne: false
+                        referencedRelation: 'chat_conversations'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             client_builds: {
                 Row: {
                     id: string
@@ -1735,6 +1832,10 @@ export type Database = {
                     snippet: string
                 }[]
             }
+            start_chat_turn: {
+                Args: { p_conversation_id: string; p_owner_id: string; p_question: string }
+                Returns: string
+            }
             user_role: {
                 Args: never
                 Returns: Database['public']['Enums']['app_role']
@@ -1747,6 +1848,8 @@ export type Database = {
             audience: 'internal' | 'customer'
             brd_status: 'draft' | 'final'
             build_status: 'in_progress' | 'delivered' | 'superseded'
+            chat_message_status: 'pending' | 'complete' | 'stopped' | 'failed'
+            chat_role: 'user' | 'assistant'
             client_status: 'prospect' | 'active' | 'inactive'
             decision_status: 'open' | 'agreed' | 'superseded' | 'withdrawn'
             intake_status: 'draft' | 'in_review' | 'complete'

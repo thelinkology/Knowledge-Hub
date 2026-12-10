@@ -59,6 +59,14 @@ const KNOWN_ERRORS: Record<string, () => AppError> = {
         ),
     CLIENT_NOT_FOUND: () => new NotFoundError('That client doesn’t exist.', 'CLIENT_NOT_FOUND'),
     TASK_NOT_FOUND: () => new NotFoundError('That task doesn’t exist any more. Reload the board.', 'TASK_NOT_FOUND'),
+    // Chat (public.start_chat_turn)
+    CONVERSATION_NOT_FOUND: () =>
+        new NotFoundError('That conversation doesn’t exist any more. Start a new chat.', 'CONVERSATION_NOT_FOUND'),
+    CHAT_BUSY: () =>
+        new ConflictError(
+            'Claude is still answering your last question in this conversation. Wait for it to finish, or stop it.',
+            'CHAT_BUSY',
+        ),
 }
 
 export function toAppError(error: PostgrestError | Error, context: string): AppError {

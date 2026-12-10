@@ -6,6 +6,7 @@ import {
     adminProductsPath,
     adminUsersPath,
     brdsPath,
+    chatPath,
     clientsPath,
     homePath,
     intakesPath,
@@ -57,6 +58,7 @@ const navigationConfig: NavigationTree[] = [
         item('knowledge', knowledgePath, 'Knowledge', 'knowledge', ['knowledge.read']),
         item('library', libraryPath, 'Library', 'library', ['library.read']),
         item('clients', clientsPath, 'Clients', 'clients', ['clients.read']),
+        item('chat', chatPath, 'Chat', 'chat', ['chat.use']),
     ]),
     section('requirements', 'Requirements', [
         item('intakes', intakesPath, 'Discovery intakes', 'intake', ['requirements.manage'], 'Intakes'),

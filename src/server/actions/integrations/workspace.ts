@@ -31,6 +31,7 @@ export async function agentGetWorkspaceContext(
     clientId: string,
     query: AgentContextQuery,
     origin: string,
+    { apiHelp = true }: { apiHelp?: boolean } = {},
 ): Promise<AgentWorkspaceContext> {
     const client = unwrapMaybe(
         await supabaseAdmin().from('clients').select('id, slug, name').eq('id', clientId).maybeSingle(),
@@ -67,7 +68,7 @@ export async function agentGetWorkspaceContext(
         builds: workspace.builds.map((b) => ({ ...b, productCode: productCode(b.productId) })),
         files: workspace.files.filter((f) => !f.deletedAt),
         decisionLog: composeDecisionLogMarkdown(client.name, decisions, new Date().toISOString().slice(0, 10)),
-        apiBase: `${origin}${agentApiBasePath}/clients/${client.slug}`,
+        apiBase: apiHelp ? `${origin}${agentApiBasePath}/clients/${client.slug}` : '',
         kbUrl: `${origin}${agentApiBasePath}/knowledge/kb/${product.code}`,
     })
 

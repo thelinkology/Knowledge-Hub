@@ -119,6 +119,8 @@ import {
     TbSchool,
     TbSearch,
     TbSend,
+    TbMessageChatbot,
+    TbPlayerStopFilled,
     TbSeparatorHorizontal,
     TbServer2,
     TbShieldLock,
@@ -167,6 +169,9 @@ export const DownloadIcon = TbDownload
 export const PrintIcon = TbPrinter
 export const FileIcon = TbFileText
 export const SubmitIcon = TbSend
+export const SendMessageIcon = TbArrowUp
+export const StopIcon = TbPlayerStopFilled
+export const ChatIcon = TbMessageChatbot
 export const StartIcon = TbPlayerPlay
 export const CloseIcon = TbX
 export const CheckIcon = TbCheck
@@ -269,6 +274,7 @@ const navigationIcon = {
     article: <TbFileText />,
     library: <TbPackage />,
     clients: <TbBuildingSkyscraper />,
+    chat: <TbMessageChatbot />,
     intake: <TbClipboardList />,
     brd: <TbFileDescription />,
     users: <TbUserCog />,

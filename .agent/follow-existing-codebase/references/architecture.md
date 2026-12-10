@@ -30,6 +30,7 @@ app/(portal)/x/page.tsx (server) ─► server/actions/* (first load + requirePa
 Agent:  Copilot Studio ─► app/api/v1/* ─► agentHandler (API key, rate limit) ─► server/actions/integrations/agent.ts
 Claude Code (personal key) ─► app/api/v1/clients/[client]/* ─► agentWorkspaceHandler (runs as the key's owner) ─► same actions as the web UI
 Claude Code kb_sync.py ─► GET app/api/v1/knowledge/kb/[product] (manifest + signed links) ─► client working folder kb/ (the hub is the only KB source)
+Chat page ─► POST app/api/chat (NDJSON stream) ─► actions/chat/agent.ts (Claude tool loop) ─► actions/chat/tools.ts ─► the agent API actions, run as the person
 ```
 
 ---
@@ -51,6 +52,7 @@ Claude Code kb_sync.py ─► GET app/api/v1/knowledge/kb/[product] (manifest + 
 | `20261210000100_claude_code_setup_guide.sql` | Built-in shared guide "Claude Code: first-time setup" (install, key and setx lines, client folder) as an **internal draft** in the draft collection "Consultant guides (internal)" (fixed ids `5e7a0000-…`): drafts reach editors and Claude Code (personal keys) only, never client viewers or Copilot Studio, so keep consultant-only guides there as drafts |
 | `20261210000200_client_tasks.sql` | Client task board: `client_tasks` (T-001 … per client, status `todo` / `in_progress` / `in_review` / `done`, kind, priority, due date, optional build, `position` within its column), `client_task_assignees`, `client_task_comments` (author removes; never edited); `save_client_task` (number, bottom of column, assignees replaced), `move_client_task` (renumbers both columns); editors read, nobody in the browser writes |
 | `20261210000300_library_folders.sql` | `library_assets.folder` (`''` = top level; up to 4 levels, no empty or padded segments, ≤ 200 characters); imported assets filed by their KB folder (`source_path`) |
+| `20261210000400_chat.sql` | Chat: `chat_conversations` (owner, title, preview, the conversation's frozen `system_prompt` and `model`, generated `search`), `chat_messages` (position, role, shown `content`, `api_messages` = the turn's Claude messages as JSON **text** so replay is byte-identical, `sources`, status `pending` / `complete` / `stopped` / `failed`, `usage`); owners read their own, nobody in the browser writes |
 
 | Table | Notes |
 |---|---|
@@ -81,7 +83,7 @@ Claude Code kb_sync.py ─► GET app/api/v1/knowledge/kb/[product] (manifest + 
 
 RLS: viewers read published shared collections/articles plus their own clients' (`can_read_client`), their own clients,
 products and questions — no library; editors read every client, the library, drafts, revisions, rules, intakes, BRDs;
-admins read the audit log. No browser-role writes anywhere. Permissions `library.read` / `clients.read` are editor+.
+admins read the audit log. No browser-role writes anywhere. Permissions `library.read` / `clients.read` / `chat.use` are editor+.
 
 | SQL function | What |
 |---|---|
@@ -92,6 +94,7 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `add_client_file_version(client, build, path, storage_path, …, restored_from, uploaded_by)` | Creates the file on first upload, adds a version and makes it current (also restores and un-deletes); `BUILD_NOT_FOUND`, `BUILD_FROZEN` |
 | `save_client_decision(client, decision, fields, saved_by, expected_version)` | New decision (next number, client row locked) or change + revision; `DECISION_NOT_FOUND`, `DECISION_CHANGED` |
 | `save_client_task(client, task, fields, assignee_ids, saved_by)` / `move_client_task(client, task, status, index, moved_by)` | New task (next number, client row locked) or change, assignees set exactly; a move renumbers the landing and the left column 0, 1, 2 …; `TASK_NOT_FOUND` |
+| `start_chat_turn(conversation, owner, question)` | Adds the question + a pending answer at the next positions (conversation locked); `CONVERSATION_NOT_FOUND`, `CHAT_BUSY` (an answer still running; one pending for over 10 minutes is marked failed) |
 
 ---
 
@@ -114,11 +117,13 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `actions/clientFiles` | `getClientWorkspaceFiles`, `createBuild`, `updateBuild`, `deleteBuild` (in progress only), `prepareClientFileUpload` / `confirmClientFileUpload` (server-chosen path, bytes read back and checked by `inspectUpload`, refused uploads removed), `getClientFileVersions`, `getClientFileDownload` (signed attachment URL; sync downloads audited), `getClientFilePreview` (current version's text for the preview dialog: Markdown / HTML / text ≤ 3 MB; sync reads audited), `moveClientFile` (another folder of the same build or project folder; `checkFileFolder` + `checkFileLocation`; `FILE_EXISTS`; frozen builds refused; audited `client_file.moved`), `restoreClientFileVersion`, `deleteClientFile` (soft, or `permanent`), `undeleteClientFile` |
 | `actions/decisions` | `getClientDecisions`, `saveClientDecision`, `getDecisionRevisions`, `restoreDecisionRevision` |
 | `actions/tasks` | `getClientTasks`, `saveClientTask` (build must be the client's, assignees editors/admins), `moveClientTask` (returns the board), `deleteClientTask` (audited), `getTaskComments`, `addTaskComment`, `deleteTaskComment` (author or administrator) |
+| `actions/chat` | The Chat page (`chat.use`: editors + admins). `index.ts`: `getChatConversations` (search), `getChatConversation`, `deleteChatConversation`, `createChatConversation`, `startChatTurn`, `loadChatHistory`, `finishChatTurn` (owner only; others get 404). `prompt.ts`: `composeChatSystemPrompt` (frozen per conversation). `tools.ts`: `CHAT_TOOLS` (never rename or reorder: saved history replays against them), `runChatTool` (runs as the person through the agent API actions with personal-key scope; drafts included; sync-file reads audited; 60k-character results). `agent.ts`: `prepareChatTurn`, `streamChatTurn` (streaming tool loop, ≤ 12 rounds then an answer without tools; refusal, cut-off tool calls, mid-answer fallback and Stop handled; saves the turn) |
 | `actions/media` | image library, prepare/confirm upload (byte check), `getMediaViewUrl` |
 | `actions/audit`, `actions/theme` | `recordAudit` (pass the `SessionUser` where a personal key can act: `details.apiKeyId` is added), `getAuditEvents`; theme cookie |
 | `security/` | `rateLimit.ts` (`enforceRateLimit`, `LIMITS`), `agentAuth.ts` (`authenticateAgent`; a personal key resolves to `owner: SessionUser` with `apiKeyId`, refused once the owner lacks `clients.manage`), `secretBox.ts` (AES-GCM for API key secrets) |
 | `observability/reportError.ts` | `reportError(error, context)` → one structured log line + reference id; optional `ERROR_WEBHOOK_URL` (no personal data) |
 | `routes/api/` | `apiHandler`, `apiAuthHandler`, `agentHandler`, `agentWorkspaceHandler` (personal keys only, resolves `[client]` slug/id, runs as the owner), `readJsonBody`, `readId`, `readQuery` |
+| `integrations/claude.ts` | `claudeClient()` (Anthropic SDK; `CHAT_NOT_CONFIGURED` without `ANTHROPIC_API_KEY`), `chatModel()` (`CHAT_MODEL`, default `claude-opus-5-5`), `isChatConfigured()` |
 | `integrations/openapi.ts` | Swagger 2.0 document for Copilot Studio (published knowledge only; the workspace endpoints describe themselves at the end of `GET /api/v1/clients/{client}/context`) |
 
 ---
@@ -141,6 +146,7 @@ admins read the audit log. No browser-role writes anywhere. Permissions `library
 | `folders.ts` | Slash-separated folders (library assets, client files): `normalizeFolder` (`MAX_FOLDER_DEPTH` 4), `parentFolderOf`, `folderName`, `folderTrail` (breadcrumb), `isInFolder`, `subFolders` (with counts), `allFolders`, `importedFolderOf` |
 | `taskBoard.ts` | `taskCode` (T-001), `taskColumns`, `moveTask` (the server's move, applied first in the browser), `dropIndex` |
 | `workspaceContext.ts` | `composeWorkspaceContextMarkdown` (instructions general → client, builds, latest build files, project files, decision log, API help), `latestBuild`, `demoteHeadings` (code-fence aware) |
+| `chat.ts` | Chat plumbing: `chatTitleOf`, `truncateForModel`, `answerTextOf`, `withoutDeclinedAttempt` (fallback), `mergeSources`, `readNdjson` (stream lines), `addUsage` |
 | `claudeCodeSetup.ts` | The client page's Claude Code panel: `composeSetupScript` (PowerShell: write CLAUDE.md and kb_sync.py, sync kb/ from the hub, open VS Code; a kb/ not from the hub is moved aside; single-quoted paths, names kept on one line), `composeClaudeMd` (the hub is the only source), `composeKbSyncScript` (kb_sync.py: stdlib Python, only changed files, SHA-256 checked, local edits put back, revision in kb/.hub_manifest.json), `composeClaudeCodePrompts` (the build loop, in order). Never holds a key |
 | `kbFiles.ts` | KB files as imported: `kbFileProblem`, `kbFileStoragePath`, `planKbImport` (added / changed / removed / unchanged), `kbRevisionSource` + `shortKbRevision` (the KB revision builds record) |
 | `kbImport.ts` | KB import rules: `classifyKbFile` (Markdown → article, scripts → library, size limits), `parseKbMarkdown` (front matter / heading title, prose summary, kind), `parseKbScript`, `rewriteKbLinks` → `kbSourceHref`, `kbFolderChain` / `kbFolderDraft` (folders = table of contents), `kbTags` |
@@ -159,7 +165,7 @@ Hooks (`utils/hooks/`): `useSession` (`can(permission)`), `useSyncResource` (SWR
 
 | Services (`services/`) | Stores (`stores/`) |
 |---|---|
-| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth), `instructions`, `clientFiles` (`uploadClientFile`: prepare → PUT to signed URL → confirm; `useSWRClientFilePreview`), `decisions`, `tasks` (board, move, comments) | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `ClaudeCodeSetupStore` (this laptop's working folder root, browser only), `KnowledgeTocStore` |
+| `knowledge` (articles, collections, revisions, search), `library`, `clients` (+ products, people), `intake`, `brds`, `integrations`, `home`, `media` (`uploadImage`), `users`, `misc` (auth), `instructions`, `clientFiles` (`uploadClientFile`: prepare → PUT to signed URL → confirm; `useSWRClientFilePreview`), `decisions`, `tasks` (board, move, comments), `chat` (conversations; `streamChatMessage` over `api.streamNdjson`) | `AppStores` (products, article editor/view, collection, clients, home), `LibraryStores` (+ `useDiagramComponentsStore`), `IntakeStores`, `BrdStores`, `SettingsStores` (products admin, API keys), `AdminStores` (users, audit), `NavSectionsStore` (collapsed side-nav sections), `ClaudeCodeSetupStore` (this laptop's working folder root, browser only), `KnowledgeTocStore` |
 
 | Components | Contents |
 |---|---|
@@ -175,11 +181,12 @@ Hooks (`utils/hooks/`): `useSession` (`can(permission)`), `useSyncResource` (SWR
 | `brds/` | list, document view (print/download/copy), editor (body + milestones, regenerate) |
 | `admin/` | users, audit, products, intake (questions + rules), integrations (API keys + Copilot setup guide), instructions (general agent instructions per product) |
 | `home/` | home overview |
+| `chat/` | `ChatClientPage` (conversation + history panel; streams the answer, Stop, URL becomes `/chat/[id]`), `ChatWelcome` (greeting + suggestions), `ChatMessageList` (Markdown answers, sources, copy), `ChatComposer` (Enter sends), `ChatHistoryPanel` (search, New chat, delete) |
 
 ### Pages (`app/(portal)`)
 `/` home · `/knowledge` · `/knowledge/collections/[id]` · `/knowledge/articles/[id]` (+ `/edit`) · `/library` ·
 `/library/[id]` (+ `/edit`) · `/clients` · `/clients/[id]?tab=` (overview, tasks, instructions, intakes, brds, decisions, files, knowledge, library) · `/intakes` · `/intakes/[id]` · `/brds` ·
-`/brds/[id]` (+ `/edit`) · `/profile` (+ Claude Code keys for editors) · `/knowledge/source/[product]/[...path]` (imported-KB link → article/script) · `/admin/users` · `/admin/products` · `/admin/intake` · `/admin/integrations` · `/admin/instructions` ·
+`/brds/[id]` (+ `/edit`) · `/chat` (+ `/chat/[id]`) · `/profile` (+ Claude Code keys for editors) · `/knowledge/source/[product]/[...path]` (imported-KB link → article/script) · `/admin/users` · `/admin/products` · `/admin/intake` · `/admin/integrations` · `/admin/instructions` ·
 `/admin/audit`. Public: `/` for signed-out visitors (proxy rewrite to `/welcome`), `/login`, `/forgot-password`, `/reset-password`, `/privacy`.
 
 ---
@@ -217,6 +224,6 @@ trigger, RLS, `save_article` versioning and `search_knowledge` scoping; `clientA
 scoping; `articleTree.test.ts` the sub-article tree checks; `diagramComponents.test.ts`; `sampleData.test.ts` seed data;
 `clientWorkspace.test.ts` instructions versioning, file versions / frozen builds / safe paths, decision numbering and
 revisions, and that client viewers see none of a client's workspace; `clientAccess.test.ts` also personal keys;
-`kbImport.test.ts` imported-KB keys and path checks; `kbFiles.test.ts` KB files (one per path, safe paths, server-only). `claudeCodeSetupGuide.test.ts` the built-in guide (internal draft; editors read it, viewers don't); `libraryFolders.test.ts` the folder check and the import backfill; `clientTasks.test.ts` task numbering, moves, assignees, comments and editor-only reads.
+`kbImport.test.ts` imported-KB keys and path checks; `kbFiles.test.ts` KB files (one per path, safe paths, server-only). `claudeCodeSetupGuide.test.ts` the built-in guide (internal draft; editors read it, viewers don't); `libraryFolders.test.ts` the folder check and the import backfill; `clientTasks.test.ts` task numbering, moves, assignees, comments and editor-only reads; `chat.test.ts` turn order, `CHAT_BUSY`, stale answers and owner-only reads. `src/server/actions/chat/agent.test.ts` runs the Chat loop against a scripted Claude (no key, no network).
 
 Import a product KB (administrator's personal key): `KH_API=https://<hub>/api/v1 KH_API_KEY=kh_… node scripts/import-kb.mjs <folder> --product=acterys [--dry-run]`. It makes the articles / library scripts, then replaces the hub's copy of the files (`POST /knowledge/kb/<product>/prepare` → PUT new content → `POST /knowledge/kb/<product>`). Consultants never read the KB from anywhere else.

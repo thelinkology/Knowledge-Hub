@@ -15,6 +15,7 @@ export const PERMISSIONS = [
     'settings.manage', // products, intake questions, IF/ELSE rules, agent API keys
     'users.manage', // invite people and change roles
     'audit.view',
+    'chat.use', // the Chat page: ask Claude about everything in the hub (knowledge, library, client data)
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
@@ -27,6 +28,7 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
         'knowledge.manage',
         'clients.manage',
         'requirements.manage',
+        'chat.use',
     ],
     admin: [
         'knowledge.read',
@@ -38,6 +40,7 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
         'settings.manage',
         'users.manage',
         'audit.view',
+        'chat.use',
     ],
 }
 

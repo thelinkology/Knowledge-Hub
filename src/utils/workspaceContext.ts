@@ -42,7 +42,10 @@ export interface WorkspaceContextInput {
     files: readonly WorkspaceContextFile[]
     /** decision_log.md (utils/decisionLog) */
     decisionLog: string
-    /** This client's workspace endpoints, e.g. https://hub.example.com/api/v1/clients/contoso */
+    /**
+     * This client's workspace endpoints, e.g. https://hub.example.com/api/v1/clients/contoso; '' leaves out the
+     * API help (Chat reads the context through its own tools)
+     */
     apiBase: string
     /** The product knowledge base's files, e.g. https://hub.example.com/api/v1/knowledge/kb/acterys */
     kbUrl: string
@@ -134,7 +137,7 @@ export function composeWorkspaceContextMarkdown(input: WorkspaceContextInput) {
         '',
         demoteHeadings(input.decisionLog.trimEnd()),
         '',
-        ...apiHelp(input.apiBase, input.kbUrl),
+        ...(input.apiBase ? apiHelp(input.apiBase, input.kbUrl) : []),
     ]
     return `${lines.join('\n')}\n`
 }

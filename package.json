@@ -15,6 +15,7 @@
         "db:types": "node scripts/generate-db-types.mjs && prettier --write src/@types/supabase/database.types.ts"
     },
     "dependencies": {
+        "@anthropic-ai/sdk": "^1.19.0",
         "@floating-ui/react": "^0.27.20",
         "@hookform/resolvers": "^3.10.0",
         "@supabase/ssr": "^0.12.7",

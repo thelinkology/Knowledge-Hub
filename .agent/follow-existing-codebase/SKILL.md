@@ -123,7 +123,7 @@ Roles: `viewer`, `editor`, `admin` (`profiles.role`, set only by admins; new acc
    before keeping the file. Images are served via `/api/media/[id]` (signed in → short-lived signed URL).
 10. **Abuse-prone routes are rate-limited** with `enforceRateLimit` (database-backed, hashed keys, fail-open).
     Unexpected errors go through `reportError`. New outside origins must be added to the CSP in `next.config.ts`.
-11. Client data is business-confidential: never send it to third parties; never log bodies of articles/intakes.
+11. Client data is business-confidential: never send it to third parties; never log bodies of articles/intakes. The one approved exception (2026-12-10) is the Chat page, which sends what its tools read to the Anthropic API (`server/integrations/claude.ts`); add no other destination without the owner's say-so.
 
 ---
 

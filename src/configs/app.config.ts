@@ -40,6 +40,10 @@ export type ClientTab =
 export const getClientPath = (clientId: string, tab?: ClientTab) =>
     tab && tab !== 'overview' ? `${clientsPath}/${clientId}?tab=${tab}` : `${clientsPath}/${clientId}`
 
+// Chat: ask Claude about everything in the hub
+export const chatPath = '/chat'
+export const getChatPath = (conversationId: string) => `${chatPath}/${conversationId}`
+
 // Requirements: discovery intakes → BRDs
 export const intakesPath = '/intakes'
 export const getIntakePath = (intakeId: string) => `${intakesPath}/${intakeId}`

@@ -1,5 +1,6 @@
 import axios, { type AxiosRequestConfig, isAxiosError } from 'axios'
 import axiosRetry from 'axios-retry'
+import { readNdjson } from '@/utils/chat'
 import type { ApiErrorBody } from '@/@types/errors'
 
 /** An API failure with the server's message, HTTP status and error code (e.g. MAX_ATTEMPTS). */
@@ -79,6 +80,54 @@ async function fetchJson<T>({ method, url, data, params, signal, timeout }: Requ
     }
 }
 
-const api = { fetchJson }
+/**
+ * POSTs JSON and reads a newline-delimited JSON stream (e.g. Chat's answer as it is written), calling
+ * `onEvent` for each line. An error before the stream starts throws an ApiError, like fetchJson. axios can't
+ * read a response as it arrives in the browser, so this uses fetch.
+ */
+async function streamNdjson<T>(
+    url: string,
+    data: unknown,
+    { signal, onEvent }: { signal?: AbortSignal; onEvent: (event: T) => void },
+): Promise<void> {
+    let response: Response
+    try {
+        response = await fetch(`/api${url}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+            signal,
+        })
+    } catch (error) {
+        if (signal?.aborted) throw error
+        throw new ApiError('Can’t reach the hub. Check your connection and try again.', 0, 'NETWORK_ERROR', null)
+    }
+    if (!response.ok || !response.body) {
+        const body = (await response.json().catch(() => null)) as ApiErrorBody | null
+        if (response.status === 401 && typeof window !== 'undefined') {
+            const returnTo = encodeURIComponent(window.location.pathname + window.location.search)
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate full reload outside React
+            window.location.assign(`/login?expired=1&returnTo=${returnTo}`)
+        }
+        throw new ApiError(
+            body?.error || `Request failed (${response.status})`,
+            response.status,
+            body?.code || 'ERROR',
+            body,
+        )
+    }
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    let buffer = ''
+    for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        const { values, rest } = readNdjson(buffer + value)
+        buffer = rest
+        for (const event of values) onEvent(event as T)
+    }
+    if (buffer.trim()) onEvent(JSON.parse(buffer) as T)
+}
+
+const api = { fetchJson, streamNdjson }
 
 export default api

@@ -59,7 +59,11 @@ export const authMessages = {
      * use up the one-time link.
      */
     confirmLink: {
-        signIn: { title: 'Sign in to Knowledge Hub', body: 'Press the button to finish signing in.', submit: 'Sign in' },
+        signIn: {
+            title: 'Sign in to Knowledge Hub',
+            body: 'Press the button to finish signing in.',
+            submit: 'Sign in',
+        },
         invite: {
             title: 'Accept your invitation',
             body: 'Press the button to accept, then choose your password.',

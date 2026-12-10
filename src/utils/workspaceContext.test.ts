@@ -101,4 +101,11 @@ describe('composeWorkspaceContextMarkdown', () => {
         expect(md).toContain('## Decision log: Contoso\n\n| ID |\n|---|\n\n## Working through the API')
         expect(md).toContain('Base: `https://hub.example.com/api/v1/clients/contoso`')
     })
+
+    it('leaves out the API help without an API base (Chat)', () => {
+        const md = composeWorkspaceContextMarkdown(input({ apiBase: '' }))
+        expect(md).toContain('## Decision log: Contoso')
+        expect(md).not.toContain('Working through the API')
+        expect(md).not.toContain('kb_sync.py')
+    })
 })

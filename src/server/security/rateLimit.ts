@@ -35,6 +35,8 @@ export const LIMITS = {
     generateBrdsPerUser: { max: 30, windowSeconds: 3600 },
     /** Files uploaded to client folders (each file is one prepared upload) */
     clientFileUploadPerUser: { max: 300, windowSeconds: 3600 },
+    /** Questions asked in Chat (each is billed by Anthropic) */
+    chatPerUser: { max: 60, windowSeconds: 3600 },
 } satisfies Record<string, Limit>
 
 const hash = (value: string) => createHash('sha256').update(value).digest('base64url').slice(0, 22)
