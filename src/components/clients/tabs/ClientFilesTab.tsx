@@ -311,7 +311,7 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
                                                     >
                                                         <FolderIcon
                                                             aria-hidden
-                                                            className="shrink-0 text-3xl text-warning"
+                                                            className="shrink-0 text-3xl text-folder"
                                                         />
                                                         {entry.name}
                                                     </button>

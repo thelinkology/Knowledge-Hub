@@ -7,6 +7,7 @@ import type { DiagramIconKey } from '@/@types/library/DiagramComponent'
 import {
     TbAdjustmentsHorizontal,
     TbAlertTriangle,
+    TbAlignLeft,
     TbApi,
     TbArrowDown,
     TbArrowLeft,
@@ -48,19 +49,10 @@ import {
     TbExternalLink,
     TbEye,
     TbEyeOff,
-    TbFileCode,
     TbFileDescription,
     TbFilePlus,
     TbFileSpreadsheet,
     TbFileText,
-    TbFileTypeCsv,
-    TbFileTypeDocx,
-    TbFileTypeHtml,
-    TbFileTypePdf,
-    TbFileTypePpt,
-    TbFileTypeSql,
-    TbFileTypeXls,
-    TbFileTypeZip,
     TbFilter,
     TbFocusCentered,
     TbFolder,
@@ -80,7 +72,6 @@ import {
     TbInfoCircle,
     TbInfoSquareRounded,
     TbItalic,
-    TbJson,
     TbKey,
     TbKeyOff,
     TbLayoutDashboard,
@@ -97,7 +88,6 @@ import {
     TbLogin,
     TbLogout,
     TbMail,
-    TbMarkdown,
     TbMessageCircle,
     TbMoon,
     TbNote,
@@ -226,23 +216,12 @@ export const AuditIcon = TbShieldLock
 // ── Task board ──
 export const CommentIcon = TbMessageCircle
 
-// ── File types (client builds & files) ──
+// ── File browser (client builds & files, library folders) ──
 export const FolderIcon = TbFolderFilled
 /** A menu of more actions (…) */
 export const MoreIcon = TbDots
 export const GridViewIcon = TbLayoutGrid
 export const ListViewIcon = TbListDetails
-export const PdfFileIcon = TbFileTypePdf
-export const HtmlFileIcon = TbFileTypeHtml
-export const SqlFileIcon = TbFileTypeSql
-export const CsvFileIcon = TbFileTypeCsv
-export const SpreadsheetFileIcon = TbFileTypeXls
-export const WordFileIcon = TbFileTypeDocx
-export const SlidesFileIcon = TbFileTypePpt
-export const ZipFileIcon = TbFileTypeZip
-export const MarkdownFileIcon = TbMarkdown
-export const CodeFileIcon = TbFileCode
-export const JsonFileIcon = TbJson
 
 // ── Editor toolbar ──
 export const HeadingIcon = TbH2
@@ -258,6 +237,8 @@ export const CodeIcon = TbCode
 export const TableIcon = TbTable
 export const DividerIcon = TbSeparatorHorizontal
 export const ImageIcon = TbPhoto
+/** Lines of text: the glyph on a document file's icon */
+export const TextLinesIcon = TbAlignLeft
 export const VideoIcon = TbVideo
 export const FullScreenIcon = TbArrowsMaximize
 export const ExitFullScreenIcon = TbArrowsMinimize

@@ -1,7 +1,7 @@
 'use client'
 
 import Tooltip from '@/components/ui/Tooltip'
-import FolderTile from '@/components/shared/FolderTile'
+import FolderTile, { BrowserTile } from '@/components/shared/FolderTile'
 import { LockedIcon, WarningIcon } from '@/configs/icons.config'
 import ClientFileTable from '@/components/clients/workspace/ClientFileTable'
 import FileActionsMenu, { type ClientFileActions } from '@/components/clients/workspace/FileActionsMenu'
@@ -9,7 +9,6 @@ import FileTypeIcon from '@/components/clients/workspace/FileTypeIcon'
 import { fileCountLabel, fileNameOf, foldersInside, formatBytes } from '@/utils/clientFiles'
 import { parentFolderOf } from '@/utils/folders'
 import { fromNow } from '@/utils/dates'
-import classNames from '@/utils/classNames'
 import type { ClientFile } from '@/@types/clientFiles/ClientWorkspace'
 
 export type FileBrowserView = 'grid' | 'list'
@@ -97,55 +96,41 @@ export default function FileBrowser({
                             const deleted = !!file.deletedAt
                             return (
                                 <li key={file.id}>
-                                    <div
-                                        className={classNames(
-                                            'flex h-full items-center rounded-2xl border border-gray-200 bg-white transition hover:border-primary hover:shadow-xs dark:border-gray-700 dark:bg-gray-800',
-                                            deleted && 'opacity-60',
-                                        )}
-                                    >
-                                        <button
-                                            type="button"
-                                            disabled={deleted}
-                                            onClick={() => actions.onOpen(file)}
-                                            title={deleted ? `${file.path} (deleted)` : `Open ${file.path}`}
-                                            className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-4 text-left focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-default"
-                                        >
-                                            <FileTypeIcon path={file.path} />
-                                            <span className="min-w-0">
-                                                <span
-                                                    className={classNames(
-                                                        'block truncate font-semibold text-gray-900 dark:text-gray-100',
-                                                        deleted && 'line-through',
-                                                    )}
-                                                >
-                                                    {fileNameOf(file.path)}
-                                                </span>
-                                                <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
-                                                    {deleted
-                                                        ? 'Deleted'
-                                                        : `${formatBytes(file.sizeBytes)} · v${file.currentVersion} · ${fromNow(file.updatedAt)}`}
-                                                </span>
-                                            </span>
-                                        </button>
-                                        <span className="flex shrink-0 items-center gap-1 pr-3">
-                                            {file.isSync && (
-                                                <Tooltip title="Sync material: editors and build agents only">
-                                                    <LockedIcon className="text-warning" aria-label="Sync material" />
-                                                </Tooltip>
-                                            )}
-                                            {file.warnings.length > 0 && (
-                                                <Tooltip title={file.warnings.join(' ')}>
-                                                    <WarningIcon className="text-warning" aria-label="Warnings" />
-                                                </Tooltip>
-                                            )}
-                                            <FileActionsMenu
-                                                clientId={clientId}
-                                                file={file}
-                                                writable={writable}
-                                                {...actions}
-                                            />
-                                        </span>
-                                    </div>
+                                    <BrowserTile
+                                        icon={<FileTypeIcon path={file.path} />}
+                                        name={fileNameOf(file.path)}
+                                        title={deleted ? `${file.path} (deleted)` : `Open ${file.path}`}
+                                        disabled={deleted}
+                                        meta={
+                                            deleted
+                                                ? 'Deleted'
+                                                : `${formatBytes(file.sizeBytes)} · v${file.currentVersion} · ${fromNow(file.updatedAt)}`
+                                        }
+                                        onOpen={() => actions.onOpen(file)}
+                                        action={
+                                            <>
+                                                {file.isSync && (
+                                                    <Tooltip title="Sync material: editors and build agents only">
+                                                        <LockedIcon
+                                                            className="text-warning"
+                                                            aria-label="Sync material"
+                                                        />
+                                                    </Tooltip>
+                                                )}
+                                                {file.warnings.length > 0 && (
+                                                    <Tooltip title={file.warnings.join(' ')}>
+                                                        <WarningIcon className="text-warning" aria-label="Warnings" />
+                                                    </Tooltip>
+                                                )}
+                                                <FileActionsMenu
+                                                    clientId={clientId}
+                                                    file={file}
+                                                    writable={writable}
+                                                    {...actions}
+                                                />
+                                            </>
+                                        }
+                                    />
                                 </li>
                             )
                         })}

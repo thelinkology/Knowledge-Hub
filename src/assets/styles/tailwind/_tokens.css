@@ -37,6 +37,19 @@
     --info: #0f6cbd;
     --info-subtle: rgb(15 108 189 / 0.1);
 
+    /* File browser: folders, and file-type icons (white label on the fill, ≥ 4.5:1). Same in dark. */
+    --folder: #fbbf24;
+    --file-pdf: #dc2626;
+    --file-sheet: #15803d;
+    --file-image: #0b7a45;
+    --file-slides: #c2410c;
+    --file-doc: #2563eb;
+    --file-web: #7c3aed;
+    --file-code: #334155;
+    --file-text: #0f766e;
+    --file-archive: #8a5d00;
+    --file-other: #5f6c86;
+
     /* Blue-tinted neutrals: the same scale serves light surfaces (50–200) and dark surfaces (700–950). */
     --gray-50: #f5f7fb;
     --gray-100: #e9edf5;

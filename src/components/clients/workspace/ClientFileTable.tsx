@@ -56,7 +56,7 @@ export default function ClientFileTable({
                                     onClick={() => onOpenFolder(folder.path)}
                                     className="flex items-center gap-3 rounded-lg text-left font-semibold text-gray-900 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:text-gray-100"
                                 >
-                                    <FolderIcon aria-hidden className="shrink-0 text-3xl text-warning" />
+                                    <FolderIcon aria-hidden className="shrink-0 text-3xl text-folder" />
                                     {folder.name}
                                 </button>
                             </Td>
