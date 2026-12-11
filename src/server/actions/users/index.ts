@@ -5,12 +5,14 @@ import { recordAudit } from '@/server/actions/audit'
 import { sendSignInLink } from '@/server/actions/auth'
 import { assertClientsExist } from '@/server/actions/clients'
 import { ConflictError, DataError, NotFoundError } from '@/@types/errors'
+import { ROLES, type Role } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 import type { Collection } from '@/@types/common'
 import type {
     InviteUserInput,
     MyProfile,
     PersonOption,
+    RoleSummary,
     SetRoleInput,
     SetUserClientsInput,
     UpdateProfileInput,
@@ -19,35 +21,64 @@ import type {
 } from '@/@types/users/UserAccount'
 import { USERS_PAGE_SIZE } from '@/constants/app.constant'
 
-export async function getUsers({ q, role, page }: UsersQuery): Promise<Collection<UserAccount>> {
-    let query = supabaseAdmin()
-        .from('profiles')
-        .select('id, email, display_name, role, created_at, client_members(client:clients(id, name))', {
-            count: 'exact',
-        })
-        .order('display_name')
-        .range((page - 1) * USERS_PAGE_SIZE, page * USERS_PAGE_SIZE - 1)
-    if (role) query = query.eq('role', role)
-    if (q) {
-        // Escape PostgREST filter syntax characters before building the or() filter
-        const term = q.replace(/[%_,()\\]/g, ' ').trim()
-        if (term) query = query.or(`display_name.ilike.%${term}%,email.ilike.%${term}%`)
-    }
-    const result = await query
+export async function getUsers({ q, role, status, page }: UsersQuery): Promise<Collection<UserAccount>> {
+    const rows = unwrap(
+        await supabaseAdmin().rpc('list_user_accounts', {
+            p_q: q ?? '',
+            p_role: (role ?? null) as Role,
+            p_status: (status ?? null) as string,
+            p_offset: (page - 1) * USERS_PAGE_SIZE,
+            p_limit: USERS_PAGE_SIZE,
+        }),
+        'load users',
+    )
+    const ids = rows.map((row) => row.id)
+    const memberships = ids.length
+        ? unwrap(
+              await supabaseAdmin()
+                  .from('client_members')
+                  .select('user_id, client:clients(id, name)')
+                  .in('user_id', ids),
+              'load the users’ clients',
+          )
+        : []
+    const clientsOf = (userId: string) =>
+        (memberships as unknown as { user_id: string; client: { id: string; name: string } | null }[])
+            .filter((m) => m.user_id === userId && m.client)
+            .map((m) => m.client!)
+            .sort((a, b) => a.name.localeCompare(b.name))
     return {
-        total: result.count ?? 0,
-        records: unwrap(result, 'load users').map((row) => ({
+        total: Number(rows[0]?.total ?? 0),
+        records: rows.map((row) => ({
             id: row.id,
             email: row.email,
             displayName: row.display_name,
             role: row.role,
-            clients: (row.client_members as { client: { id: string; name: string } | null }[])
-                .map((m) => m.client)
-                .filter((c): c is { id: string; name: string } => !!c)
-                .sort((a, b) => a.name.localeCompare(b.name)),
+            clients: clientsOf(row.id),
             createdAt: new Date(row.created_at),
+            lastSignInAt: row.last_sign_in_at ? new Date(row.last_sign_in_at) : null,
+            status: row.last_sign_in_at ? 'active' : 'invited',
         })),
     }
+}
+
+/** For each role: how many people have it, and the first few of them (the role cards) */
+export async function getRoleSummaries(): Promise<RoleSummary[]> {
+    return Promise.all(
+        ROLES.map(async (role) => {
+            const result = await supabaseAdmin()
+                .from('profiles')
+                .select('id, display_name', { count: 'exact' })
+                .eq('role', role)
+                .order('display_name')
+                .limit(5)
+            return {
+                role,
+                count: result.count ?? 0,
+                people: unwrap(result, 'load the roles').map((p) => ({ id: p.id, name: p.display_name })),
+            }
+        }),
+    )
 }
 
 /** Editors and admins, for "owner" pickers */
@@ -163,6 +194,8 @@ export async function inviteUser(admin: SessionUser, input: InviteUserInput, ori
         role: input.role,
         clients: [],
         createdAt: new Date(),
+        lastSignInAt: null,
+        status: 'invited',
     }
 }
 

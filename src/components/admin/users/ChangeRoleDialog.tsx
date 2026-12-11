@@ -5,19 +5,13 @@ import ConfirmDialog from '@/components/shared/ConfirmDialog'
 import { toastError, toastSuccess } from '@/components/ui/toast/toast'
 import { apiSetUserRole } from '@/services/users'
 import { useUsersStore } from '@/stores/AdminStores'
-import { roleLabel, type Role } from '@/@types/auth/Roles'
+import { roleDescription, roleLabel, type Role } from '@/@types/auth/Roles'
 import type { UserAccount } from '@/@types/users/UserAccount'
 
 interface ChangeRoleDialogProps {
     user: UserAccount | null
     role: Role | null
     onClose: () => void
-}
-
-const roleConsequence: Record<Role, string> = {
-    viewer: 'Viewers read published shared knowledge plus the knowledge of the clients they’re assigned to. They don’t see the library or client pages, and can’t edit anything.',
-    editor: 'Editors write and publish knowledge and library assets, manage clients, and run discovery intakes and BRDs.',
-    admin: 'Administrators can also invite people, change roles, edit products and intake rules, and issue Copilot API keys. Only give this to people who run the hub.',
 }
 
 /** Confirms a role change, saying what the new role can do. Recorded in the audit log by the server. */
@@ -52,7 +46,7 @@ export default function ChangeRoleDialog({ user, role, onClose }: ChangeRoleDial
             onConfirm={onConfirm}
             loading={saving}
         >
-            <p>{roleConsequence[role]}</p>
+            <p>{roleDescription[role]}</p>
         </ConfirmDialog>
     )
 }

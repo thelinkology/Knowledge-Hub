@@ -13,11 +13,14 @@ import ThemeToggle from '@/components/template/ThemeToggle'
 import ArrivalNotice from '@/components/auth/ArrivalNotice'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import useBreadcrumbs from '@/utils/hooks/useBreadcrumbs'
+import { usePageCanvasStore } from '@/utils/hooks/usePageCanvas'
+import classNames from '@/utils/classNames'
 import type { ProviderProps } from '@/@types/common'
 
 /** The app shell: collapsible side navigation, header, breadcrumbs and page container. */
 export default function PostLoginLayout({ children }: ProviderProps) {
     const breadcrumbs = useBreadcrumbs((state) => state.items)
+    const muted = usePageCanvasStore((state) => state.muted > 0)
 
     return (
         // Every framer-motion animation follows the user's reduced-motion preference
@@ -34,7 +37,12 @@ export default function PostLoginLayout({ children }: ProviderProps) {
             <div className="app-layout-collapsible-side flex flex-auto flex-col">
                 <div className="flex min-w-0 flex-auto">
                     <SideNav />
-                    <div className="relative flex min-h-screen w-full min-w-0 flex-auto flex-col bg-white dark:bg-gray-900">
+                    <div
+                        className={classNames(
+                            'relative flex min-h-screen w-full min-w-0 flex-auto flex-col transition-colors',
+                            muted ? 'bg-gray-50 dark:bg-gray-950 print:bg-white' : 'bg-white dark:bg-gray-900',
+                        )}
+                    >
                         <Header
                             headerStart={
                                 <>

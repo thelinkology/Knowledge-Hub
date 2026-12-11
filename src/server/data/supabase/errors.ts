@@ -59,6 +59,16 @@ const KNOWN_ERRORS: Record<string, () => AppError> = {
         ),
     CLIENT_NOT_FOUND: () => new NotFoundError('That client doesn’t exist.', 'CLIENT_NOT_FOUND'),
     TASK_NOT_FOUND: () => new NotFoundError('That task doesn’t exist any more. Reload the board.', 'TASK_NOT_FOUND'),
+    // Issue log (public.save_client_issue)
+    ISSUE_NOT_FOUND: () =>
+        new NotFoundError('That issue doesn’t exist any more. Reload the issue log.', 'ISSUE_NOT_FOUND'),
+    // Issue comments (public.add_client_issue_comment)
+    COMMENT_EMPTY: () => new DataError('Write a comment or add a screenshot first.', 'COMMENT_EMPTY'),
+    ATTACHMENT_NOT_FOUND: () =>
+        new NotFoundError(
+            'One of the files was removed or is already in another comment. Attach it again.',
+            'ATTACHMENT_NOT_FOUND',
+        ),
     // Chat (public.start_chat_turn)
     CONVERSATION_NOT_FOUND: () =>
         new NotFoundError('That conversation doesn’t exist any more. Start a new chat.', 'CONVERSATION_NOT_FOUND'),

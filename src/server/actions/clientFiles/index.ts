@@ -10,6 +10,7 @@ import {
     removeClientFiles,
 } from '@/server/data/supabase/storage'
 import { recordAudit } from '@/server/actions/audit'
+import { recordActivity } from '@/server/actions/activity'
 import { findClient } from '@/server/actions/clients'
 import { knownProductIds } from '@/server/actions/products'
 import { ConflictError, DataError, NotFoundError } from '@/@types/errors'
@@ -227,6 +228,14 @@ export async function createBuild(user: SessionUser, clientId: string, input: Cr
         'create the build',
     )
     await recordAudit(user, 'client_build.created', 'client', clientId, { tag })
+    await recordActivity(user, {
+        clientId,
+        area: 'build',
+        action: 'started',
+        subjectId: inserted.id,
+        subjectLabel: tag,
+        details: { title: input.summary },
+    })
     return loadBuild(clientId, inserted.id)
 }
 
@@ -249,6 +258,14 @@ export async function updateBuild(
             tag: build.tag,
             from: build.status,
             to: input.status,
+        })
+        await recordActivity(user, {
+            clientId,
+            area: 'build',
+            action: input.status === 'delivered' ? 'delivered' : 'status_changed',
+            subjectId: buildId,
+            subjectLabel: build.tag,
+            details: { from: build.status, to: input.status },
         })
     }
     return loadBuild(clientId, buildId)
@@ -370,6 +387,14 @@ export async function confirmClientFileUpload(
         build: build?.tag ?? null,
         version: saved.version,
         sync: inSync,
+    })
+    await recordActivity(user, {
+        clientId,
+        area: 'file',
+        action: 'uploaded',
+        subjectId: saved.fileId,
+        subjectLabel: path,
+        details: { path, build: build?.tag ?? null, version: saved.version },
     })
     return { file: await loadFile(clientId, saved.fileId), warnings: inspection.warnings }
 }
@@ -505,6 +530,14 @@ export async function deleteClientFile(user: SessionUser, clientId: string, file
         path: file.path,
         sync: file.isSync,
     })
+    await recordActivity(user, {
+        clientId,
+        area: 'file',
+        action: 'deleted',
+        subjectId: fileId,
+        subjectLabel: file.path,
+        details: { path: file.path },
+    })
 }
 
 /**
@@ -534,6 +567,14 @@ export async function moveClientFile(
     }
     if (error) throw toAppError(error, 'move the file')
     await recordAudit(user, 'client_file.moved', 'client', clientId, { from: file.path, to: path })
+    await recordActivity(user, {
+        clientId,
+        area: 'file',
+        action: 'moved',
+        subjectId: fileId,
+        subjectLabel: path,
+        details: { path: file.path, to: path },
+    })
     return loadFile(clientId, fileId)
 }
 

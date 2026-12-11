@@ -1,0 +1,18 @@
+/* The client calendar (components/clients/calendar): days outside the month shown are hatched */
+@layer components {
+    .calendar-outside-day {
+        background-image: repeating-linear-gradient(
+            135deg,
+            transparent 0 6px,
+            color-mix(in srgb, var(--gray-200) 70%, transparent) 6px 7px
+        );
+    }
+
+    .dark .calendar-outside-day {
+        background-image: repeating-linear-gradient(
+            135deg,
+            transparent 0 6px,
+            color-mix(in srgb, var(--gray-700) 70%, transparent) 6px 7px
+        );
+    }
+}

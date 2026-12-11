@@ -35,6 +35,10 @@ export const LIMITS = {
     generateBrdsPerUser: { max: 30, windowSeconds: 3600 },
     /** Files uploaded to client folders (each file is one prepared upload) */
     clientFileUploadPerUser: { max: 300, windowSeconds: 3600 },
+    /** Issues reported, comments and attachments on the issue log (client viewers can do these) */
+    issueReportPerUser: { max: 30, windowSeconds: 3600 },
+    issueCommentPerUser: { max: 120, windowSeconds: 3600 },
+    issueAttachmentPerUser: { max: 60, windowSeconds: 3600 },
     /** Questions asked in Chat (each is billed by Anthropic) */
     chatPerUser: { max: 60, windowSeconds: 3600 },
 } satisfies Record<string, Limit>

@@ -52,6 +52,7 @@ const toFormData = (task: ClientTask | null, status: TaskStatus): SaveTaskInput 
     status: task?.status ?? status,
     kind: task?.kind ?? 'task',
     priority: task?.priority ?? 'normal',
+    startsOn: task?.startsOn ?? null,
     dueOn: task?.dueOn ?? null,
     buildId: task?.buildId ?? null,
     assigneeIds: task?.assignees.map((a) => a.id) ?? [],
@@ -234,32 +235,46 @@ export default function TaskDialog({
                                 )}
                             />
                         </Row>
-                        <Row label="Due date" htmlFor={`${id}-due`}>
+                        <Row label="Dates" htmlFor={`${id}-start`}>
                             <div className="grid gap-2 sm:grid-cols-2">
-                                <div>
-                                    <Controller
-                                        name="dueOn"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Input
-                                                id={`${id}-due`}
-                                                type="date"
-                                                disabled={!canManage}
-                                                value={field.value ?? ''}
-                                                onChange={(e) => field.onChange(e.target.value || null)}
-                                                onBlur={field.onBlur}
-                                                invalid={!!errors.dueOn}
-                                            />
+                                {(['startsOn', 'dueOn'] as const).map((name) => (
+                                    <div key={name}>
+                                        <Controller
+                                            name={name}
+                                            control={control}
+                                            render={({ field }) => (
+                                                <Input
+                                                    id={name === 'startsOn' ? `${id}-start` : `${id}-due`}
+                                                    type="date"
+                                                    aria-label={name === 'startsOn' ? 'Start date' : 'Due date'}
+                                                    prefix={
+                                                        <span className="text-xs text-gray-500">
+                                                            {name === 'startsOn' ? 'Start' : 'Due'}
+                                                        </span>
+                                                    }
+                                                    disabled={!canManage}
+                                                    value={field.value ?? ''}
+                                                    onChange={(e) => field.onChange(e.target.value || null)}
+                                                    onBlur={field.onBlur}
+                                                    invalid={!!errors[name]}
+                                                />
+                                            )}
+                                        />
+                                        {errors[name] && (
+                                            <p className="mt-1 text-xs text-error">{errors[name]?.message}</p>
                                         )}
-                                    />
-                                    {errors.dueOn && <p className="mt-1 text-xs text-error">{errors.dueOn.message}</p>}
-                                </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </Row>
+                        <Row label="Build" htmlFor={`${id}-build`}>
+                            <div>
                                 <Controller
                                     name="buildId"
                                     control={control}
                                     render={({ field }) => (
                                         <Select
-                                            aria-label="Build"
+                                            inputId={`${id}-build`}
                                             isDisabled={!canManage}
                                             options={buildOptions}
                                             value={

@@ -14,4 +14,18 @@ describe('return paths after signing in', () => {
         expect(safeReturnPath('//evil.example', '/')).toBe('/')
         expect(isSafeReturnPath(`/${'a'.repeat(600)}`)).toBe(false)
     })
+
+    it('refuses paths that a browser turns into another site', () => {
+        // Tabs and line breaks are dropped and "\\" reads as "/": each of these would open evil.example
+        for (const value of [
+            '/\t/evil.example',
+            '/\n/evil.example',
+            '/\r//evil.example',
+            '/\\/evil.example',
+            '/ /evil.example',
+        ]) {
+            expect(isSafeReturnPath(value)).toBe(false)
+        }
+        expect(isSafeReturnPath('/knowledge?q=a%20b#top')).toBe(true)
+    })
 })

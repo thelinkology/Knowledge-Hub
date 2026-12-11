@@ -18,7 +18,7 @@ const SHIM = `
     create schema auth;
     create schema storage;
     create table storage.buckets (id text primary key, name text not null, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
-    create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb not null default '{}');
+    create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb not null default '{}', last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
 `
 

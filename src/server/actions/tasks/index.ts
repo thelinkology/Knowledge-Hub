@@ -2,9 +2,13 @@ import 'server-only'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { check, toAppError, unwrap, unwrapMaybe } from '@/server/data/supabase/errors'
 import { recordAudit } from '@/server/actions/audit'
+import { recordActivity } from '@/server/actions/activity'
 import { findClient } from '@/server/actions/clients'
+import { getPeople } from '@/server/actions/users'
 import { DataError, ForbiddenError, NotFoundError } from '@/@types/errors'
 import { taskCode } from '@/utils/taskBoard'
+import { commentExcerpt } from '@/utils/activity'
+import { findMentions } from '@/utils/mentions'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 import type {
     AddTaskCommentInput,
@@ -24,7 +28,7 @@ import type {
  */
 
 const SELECT =
-    'id, number, title, details, status, kind, priority, due_on, build_id, position, updated_at, build:client_builds(tag), updater:profiles!client_tasks_updated_by_fkey(display_name), assignees:client_task_assignees(user_id, profile:profiles(display_name)), comments:client_task_comments(count)'
+    'id, number, title, details, status, kind, priority, starts_on, due_on, build_id, position, updated_at, build:client_builds(tag), updater:profiles!client_tasks_updated_by_fkey(display_name), assignees:client_task_assignees(user_id, profile:profiles(display_name)), comments:client_task_comments(count)'
 
 interface TaskRow {
     id: string
@@ -34,6 +38,7 @@ interface TaskRow {
     status: TaskStatus
     kind: TaskKind
     priority: TaskPriority
+    starts_on: string | null
     due_on: string | null
     build_id: string | null
     position: number
@@ -53,6 +58,7 @@ const mapTask = (row: TaskRow): ClientTask => ({
     status: row.status,
     kind: row.kind,
     priority: row.priority,
+    startsOn: row.starts_on,
     dueOn: row.due_on,
     buildId: row.build_id,
     buildTag: row.build?.tag ?? null,
@@ -130,6 +136,7 @@ export async function saveClientTask(
 ): Promise<ClientTask> {
     await assertClient(clientId)
     const assigneeIds = await assertReferences(clientId, input)
+    const before = taskId ? await loadTask(clientId, taskId) : null
     const { data, error } = await supabaseAdmin().rpc('save_client_task', {
         p_client_id: clientId,
         p_task_id: taskId as string,
@@ -139,6 +146,7 @@ export async function saveClientTask(
             status: input.status,
             kind: input.kind,
             priority: input.priority,
+            startsOn: input.startsOn,
             dueOn: input.dueOn,
             buildId: input.buildId,
         },
@@ -146,7 +154,43 @@ export async function saveClientTask(
         p_saved_by: user.id,
     })
     if (error) throw toAppError(error, 'save the task')
-    return loadTask(clientId, data as string)
+    const after = await loadTask(clientId, data as string)
+    await recordTaskChanges(user, clientId, before, after)
+    return after
+}
+
+/** The activity log: what a save changed (a new task, a new column, new assignees, or other edits) */
+async function recordTaskChanges(user: SessionUser, clientId: string, before: ClientTask | null, after: ClientTask) {
+    const base = { clientId, area: 'task' as const, subjectId: after.id, subjectLabel: after.code }
+    if (!before) {
+        await recordActivity(user, { ...base, action: 'created', details: { title: after.title } })
+    } else {
+        if (before.status !== after.status) {
+            await recordActivity(user, {
+                ...base,
+                action: 'status_changed',
+                details: { from: before.status, to: after.status, title: after.title },
+            })
+        }
+        const edited =
+            before.title !== after.title ||
+            before.details !== after.details ||
+            before.kind !== after.kind ||
+            before.priority !== after.priority ||
+            before.startsOn !== after.startsOn ||
+            before.dueOn !== after.dueOn ||
+            before.buildId !== after.buildId
+        if (edited) await recordActivity(user, { ...base, action: 'changed', details: { title: after.title } })
+    }
+    const added = after.assignees.filter((a) => !before?.assignees.some((b) => b.id === a.id))
+    if (added.length) {
+        await recordActivity(user, {
+            ...base,
+            action: 'assigned',
+            details: { names: added.map((a) => a.name), title: after.title },
+            mentions: added.map((a) => a.id),
+        })
+    }
 }
 
 /** Moves a task to a column and place; returns the whole board as it now stands */
@@ -156,7 +200,7 @@ export async function moveClientTask(
     taskId: string,
     input: MoveTaskInput,
 ): Promise<ClientTask[]> {
-    await assertClient(clientId)
+    const before = await loadTask(clientId, taskId)
     const { error } = await supabaseAdmin().rpc('move_client_task', {
         p_client_id: clientId,
         p_task_id: taskId,
@@ -165,6 +209,16 @@ export async function moveClientTask(
         p_moved_by: user.id,
     })
     if (error) throw toAppError(error, 'move the task')
+    if (before.status !== input.status) {
+        await recordActivity(user, {
+            clientId,
+            area: 'task',
+            action: 'status_changed',
+            subjectId: before.id,
+            subjectLabel: before.code,
+            details: { from: before.status, to: input.status, title: before.title },
+        })
+    }
     return getClientTasks(clientId)
 }
 
@@ -173,6 +227,14 @@ export async function deleteClientTask(user: SessionUser, clientId: string, task
     const task = await loadTask(clientId, taskId)
     check(await supabaseAdmin().from('client_tasks').delete().eq('id', taskId), 'delete the task')
     await recordAudit(user, 'client_task.deleted', 'client', clientId, { task: task.code, title: task.title })
+    await recordActivity(user, {
+        clientId,
+        area: 'task',
+        action: 'deleted',
+        subjectId: task.id,
+        subjectLabel: task.code,
+        details: { title: task.title },
+    })
 }
 
 // ── Comments ──────────────────────────────────────────────────────────────────────────────────────
@@ -215,7 +277,7 @@ export async function addTaskComment(
     taskId: string,
     input: AddTaskCommentInput,
 ): Promise<TaskComment> {
-    await loadTask(clientId, taskId)
+    const task = await loadTask(clientId, taskId)
     const row = unwrap(
         await supabaseAdmin()
             .from('client_task_comments')
@@ -224,6 +286,15 @@ export async function addTaskComment(
             .single(),
         'add the comment',
     )
+    await recordActivity(user, {
+        clientId,
+        area: 'task',
+        action: 'commented',
+        subjectId: task.id,
+        subjectLabel: task.code,
+        details: { excerpt: commentExcerpt(input.body), title: task.title },
+        mentions: findMentions(input.body, await getPeople()).filter((id) => id !== user.id),
+    })
     return mapComment(row as unknown as CommentRow)
 }
 

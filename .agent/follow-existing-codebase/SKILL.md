@@ -48,9 +48,11 @@ Page, component, API route, server action, store, SQL migration, agent endpoint,
 1. `src/components/ui/` — Ecme design-system primitives (Button, Card, Table, Tabs, Form, Select, Dialog, Segment…)
 2. `src/components/shared/` — app composites (ConfirmDialog, EmptyState, ErrorState, Loading, PageSkeleton, PageHeader,
    StatTile, HeroBackdrop, MarkdownContent, DocumentOutline, PublishChecklist, KnowledgeTags, ClientsPicker, UserAvatar,
-   ProductLogo, MilestonesEditor, VersionHistoryDialog, MoveToFolderDialog, FolderTile, **editor/MarkdownBodyEditor**)
-3. `src/components/<feature>/` — `knowledge/`, `library/`, `clients/` (+ `workspace/`), `instructions/`, `intakes/`, `brds/`, `admin/`, `home/`,
-   `profile/`, `welcome/`; app shell in `template/`
+   ProductLogo, MilestonesEditor, VersionHistoryDialog, MoveToFolderDialog, FolderTile, BrowserTile, AvatarStack,
+   CommentThread, MentionTextarea, MentionText, **editor/MarkdownBodyEditor**)
+3. `src/components/<feature>/` — `knowledge/`, `library/`, `clients/` (+ `workspace/`, `tasks/`, `calendar/`), `issues/`,
+   `activity/`, `workload/`, `chat/`, `instructions/`, `intakes/`, `brds/`, `admin/`, `home/`, `profile/`, `welcome/`;
+   app shell in `template/`
 4. `src/services/<entity>/` — browser API functions + SWR hooks
 5. `src/stores/` — Zustand stores (`AppStores.ts` and per-feature `*Stores.ts`, `createResourceStore.ts`)
 6. `src/@types/<entity>/` — interfaces, zod schemas, option maps
@@ -90,7 +92,7 @@ Page, component, API route, server action, store, SQL migration, agent endpoint,
 
 Roles: `viewer`, `editor`, `admin` (`profiles.role`, set only by admins; new accounts are viewers; accounts are created only by admins — no self sign-up). Permissions in
 `@types/auth/Roles.ts`: `knowledge.read`, `knowledge.manage`, `clients.manage`, `requirements.manage`,
-`settings.manage`, `users.manage`, `audit.view`. API routes use `apiAuthHandler(permission, …)`; pages use
+`settings.manage`, `users.manage`, `audit.view`, `issues.use` (every role: the issue log; viewers only for their own clients). API routes use `apiAuthHandler(permission, …)`; pages use
 `requirePagePermission(permission)`; the UI hides actions with `useSession().can(permission)` (presentation only).
 
 ---
@@ -118,6 +120,9 @@ Roles: `viewer`, `editor`, `admin` (`profiles.role`, set only by admins; new acc
 7. **Roles never come from user input** (account metadata is ignored by `handle_new_user`).
 8. **Audit** consequential changes with `recordAudit()` (roles, invites, publishing, deletions, BRD generation, keys).
    In actions a personal key can reach, pass the `SessionUser` (not `user.id`) so the key is recorded.
+   Separately, client work (tasks, issues, files, builds, decisions, events) is written to the client's **activity
+   log** with `recordActivity()` (never throws; `shared_with_client` only for issue activity). Add a line there
+   when a new client-workspace change lands.
 9. **Uploads** never pass through our functions (Vercel's 4.5 MB body limit): the server issues a one-time signed
    upload URL for a path it chooses, then reads the stored bytes back and checks them (`checkImageUpload`)
    before keeping the file. Images are served via `/api/media/[id]` (signed in → short-lived signed URL).
@@ -188,6 +193,12 @@ src/
 - React 19: `ref` is a prop; ids from `useId`; no `Date.now()`/`Math.random()` in render
 - Imports always `@/…`; `import { type X }` for types; no barrels except `ui/*/index`
 - Plain **Card**s, tables and Microsoft Learn-style reading layouts. Content stays calm and readable.
+- Dense pages (article reader, issue detail, workload) sit on the muted grey canvas: call `useMutedCanvas()`
+  (`utils/hooks/usePageCanvas`) and put the content in white cards; the layout does the rest
+- Comments with @mentions: reuse `shared/CommentThread` (+ `MentionTextarea` / `MentionText`, `utils/mentions`);
+  pass `files` to let comments carry pasted screenshots (upload them first, then send their ids with the comment)
+- The client page's tabs are grouped (`clients/detail/ClientSectionNav`: Overview · Work · Delivery ·
+  Requirements · Resources); a new client tab goes into a group there, not into a longer row
 
 ### The editor (reuse it — don't build another)
 `components/shared/editor/MarkdownBodyEditor` is the one content editor: preview (the default, first; an empty

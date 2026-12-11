@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Card from '@/components/ui/Card'
 import Table from '@/components/ui/Table'
 import Select from '@/components/ui/Select'
-import Segment from '@/components/ui/Segment'
+import Tag from '@/components/ui/Tag'
 import Pagination from '@/components/ui/Pagination'
 import Tooltip from '@/components/ui/Tooltip'
 import Button from '@/components/ui/Button'
@@ -18,6 +18,7 @@ import ChangeRoleDialog from './ChangeRoleDialog'
 import DeleteAccountDialog from './DeleteAccountDialog'
 import InviteUserDialog from './InviteUserDialog'
 import UserClientsDialog from './UserClientsDialog'
+import RoleCards from './RoleCards'
 import { AddUserIcon, DeleteIcon, EditIcon, EmailIcon, PeopleIcon, SearchIcon } from '@/configs/icons.config'
 import { toastError, toastSuccess } from '@/components/ui/toast/toast'
 import { apiSendUserSignInLink } from '@/services/users'
@@ -28,19 +29,29 @@ import { ROLES, roleLabel, type Role } from '@/@types/auth/Roles'
 import useSession from '@/utils/hooks/useSession'
 import useDebouncedValue from '@/utils/hooks/useDebouncedValue'
 import { usePageBreadcrumbs } from '@/utils/hooks/useBreadcrumbs'
-import { formatDate } from '@/utils/dates'
-import type { UserAccount } from '@/@types/users/UserAccount'
+import { formatDate, formatDateTime, fromNow } from '@/utils/dates'
+import classNames from '@/utils/classNames'
+import {
+    ACCOUNT_STATUSES,
+    accountStatusLabel,
+    accountStatusTagClass,
+    type AccountStatus,
+    type UserAccount,
+} from '@/@types/users/UserAccount'
 import { USERS_PAGE_SIZE } from '@/constants/app.constant'
 
 const { THead, TBody, Tr, Th, Td } = Table
 
 const ROLE_OPTIONS = ROLES.map((role) => ({ value: role, label: roleLabel[role] }))
 
-const ROLE_FILTERS: { value: Role | 'all'; label: string }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'viewer', label: 'Viewers' },
-    { value: 'editor', label: 'Editors' },
-    { value: 'admin', label: 'Admins' },
+const ROLE_FILTERS: { value: Role | ''; label: string }[] = [
+    { value: '', label: 'All roles' },
+    ...ROLES.map((role) => ({ value: role, label: `${roleLabel[role]}s` })),
+]
+
+const STATUS_FILTERS: { value: AccountStatus | ''; label: string }[] = [
+    { value: '', label: 'Any status' },
+    ...ACCOUNT_STATUSES.map((status) => ({ value: status, label: accountStatusLabel[status] })),
 ]
 
 /** Search box that updates the store's query after typing pauses */
@@ -103,38 +114,55 @@ export default function UsersClientPage() {
     const [inviting, setInviting] = useState(false)
 
     const records = data?.records ?? []
-    const filtered = !!query.q || !!query.role
+    const filtered = !!query.q || !!query.role || !!query.status
 
     return (
         <>
             <PageHeader
                 eyebrow="Administration"
                 title="Users & roles"
-                description="Viewers read published shared knowledge plus the knowledge of the clients they’re assigned to. Editors write knowledge, manage clients and create intakes and BRDs. Administrators also manage settings, agent keys and people. Changes are recorded in the audit log."
+                description="Who can sign in, what each person can do, and which clients a viewer belongs to. Every change is recorded in the audit log."
                 actions={
                     <Button variant="solid" size="sm" icon={<AddUserIcon />} onClick={() => setInviting(true)}>
                         Add someone
                     </Button>
                 }
             />
+            <RoleCards />
+
             <Card bodyClass="p-0">
-                <div className="flex flex-col gap-3 border-b border-gray-200 p-4 md:flex-row md:items-center md:justify-between dark:border-gray-700">
+                <div className="flex flex-col gap-3 border-b border-gray-200 p-4 lg:flex-row lg:items-center dark:border-gray-700">
+                    <h2 className="mr-auto text-lg font-bold">
+                        All accounts
+                        {data && (
+                            <span className="ml-2 text-sm font-normal text-gray-500 dark:text-gray-400">
+                                {data.total.toLocaleString()}
+                            </span>
+                        )}
+                    </h2>
                     <UserSearch />
-                    <Segment
-                        size="sm"
-                        value={query.role ?? 'all'}
-                        onChange={(value) => {
-                            if (typeof value !== 'string' || !value) return // clicking the active filter keeps it
-                            setQuery({ role: value === 'all' ? null : (value as Role) })
-                        }}
-                        aria-label="Filter by role"
-                    >
-                        {ROLE_FILTERS.map((filter) => (
-                            <Segment.Item key={filter.value} value={filter.value} type="button">
-                                {filter.label}
-                            </Segment.Item>
-                        ))}
-                    </Segment>
+                    <div className="flex gap-3">
+                        <div className="w-full sm:w-44">
+                            <Select
+                                size="sm"
+                                aria-label="Filter by role"
+                                isSearchable={false}
+                                options={ROLE_FILTERS}
+                                value={ROLE_FILTERS.find((o) => o.value === (query.role ?? ''))}
+                                onChange={(option) => setQuery({ role: option?.value || null })}
+                            />
+                        </div>
+                        <div className="w-full sm:w-48">
+                            <Select
+                                size="sm"
+                                aria-label="Filter by status"
+                                isSearchable={false}
+                                options={STATUS_FILTERS}
+                                value={STATUS_FILTERS.find((o) => o.value === (query.status ?? ''))}
+                                onChange={(option) => setQuery({ status: option?.value || null })}
+                            />
+                        </div>
+                    </div>
                 </div>
 
                 {error && !data ? (
@@ -147,12 +175,12 @@ export default function UsersClientPage() {
                                 title={filtered ? 'No one matches' : 'No users yet'}
                                 description={
                                     filtered
-                                        ? 'Try a different name or email, or clear the role filter.'
+                                        ? 'Try a different name or email, or clear the filters.'
                                         : 'People appear here once they sign up or accept an invitation.'
                                 }
                                 action={
                                     filtered ? (
-                                        <Button size="sm" onClick={() => setQuery({ q: '', role: null })}>
+                                        <Button size="sm" onClick={() => setQuery({ q: '', role: null, status: null })}>
                                             Clear filters
                                         </Button>
                                     ) : undefined
@@ -164,9 +192,10 @@ export default function UsersClientPage() {
                                     <THead>
                                         <Tr>
                                             <Th>Name</Th>
+                                            <Th>Status</Th>
+                                            <Th>Last signed in</Th>
                                             <Th>Role</Th>
                                             <Th>Clients</Th>
-                                            <Th>Joined</Th>
                                             <Th>
                                                 <span className="sr-only">Actions</span>
                                             </Th>
@@ -221,6 +250,35 @@ export default function UsersClientPage() {
                                                             </div>
                                                         </div>
                                                     </Td>
+                                                    <Td className="whitespace-nowrap">
+                                                        <Tooltip
+                                                            title={
+                                                                account.status === 'invited'
+                                                                    ? `Added ${formatDate(account.createdAt)}; hasn’t signed in yet`
+                                                                    : `Joined ${formatDate(account.createdAt)}`
+                                                            }
+                                                        >
+                                                            <Tag
+                                                                className={classNames(
+                                                                    accountStatusTagClass[account.status],
+                                                                )}
+                                                            >
+                                                                {accountStatusLabel[account.status]}
+                                                            </Tag>
+                                                        </Tooltip>
+                                                    </Td>
+                                                    <Td className="whitespace-nowrap text-gray-600 dark:text-gray-300">
+                                                        {account.lastSignInAt ? (
+                                                            <time
+                                                                dateTime={account.lastSignInAt.toISOString()}
+                                                                title={formatDateTime(account.lastSignInAt)}
+                                                            >
+                                                                {fromNow(account.lastSignInAt)}
+                                                            </time>
+                                                        ) : (
+                                                            <span className="text-gray-400">Never</span>
+                                                        )}
+                                                    </Td>
                                                     <Td>
                                                         {isMe ? (
                                                             <Tooltip title="You can’t change your own role — ask another administrator.">
@@ -260,9 +318,6 @@ export default function UsersClientPage() {
                                                                 />
                                                             </Tooltip>
                                                         </div>
-                                                    </Td>
-                                                    <Td className="whitespace-nowrap">
-                                                        {formatDate(account.createdAt)}
                                                     </Td>
                                                     <Td className="text-right whitespace-nowrap">
                                                         <Tooltip title="Email a sign-in link">

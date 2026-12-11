@@ -10,6 +10,30 @@ export interface UserAccount {
     /** The clients they're assigned to: a viewer reads shared knowledge plus these clients' knowledge */
     clients: { id: string; name: string }[]
     createdAt: Date
+    /** null = never signed in */
+    lastSignInAt: Date | null
+    status: AccountStatus
+}
+
+/** active: has signed in at least once · invited: the account exists but its owner never signed in */
+export const ACCOUNT_STATUSES = ['active', 'invited'] as const
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number]
+
+export const accountStatusLabel: Record<AccountStatus, string> = {
+    active: 'Active',
+    invited: 'Not signed in yet',
+}
+
+export const accountStatusTagClass: Record<AccountStatus, string> = {
+    active: 'bg-success-subtle text-success border-transparent',
+    invited: 'bg-gold-subtle text-gold border-transparent',
+}
+
+/** GET /api/admin/users/roles: the role cards (how many people, and a few of them) */
+export interface RoleSummary {
+    role: Role
+    count: number
+    people: { id: string; name: string }[]
 }
 
 /** The clients a viewer is assigned to (several allowed; none = shared knowledge only) */
@@ -24,6 +48,7 @@ export interface PersonOption {
 export const UsersQuerySchema = z.object({
     q: z.string().trim().max(100).optional(),
     role: z.enum(ROLES).optional(),
+    status: z.enum(ACCOUNT_STATUSES).optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
 })
 export type UsersQuery = z.infer<typeof UsersQuerySchema>

@@ -25,6 +25,9 @@
 /* Page banner backdrops (home, knowledge) */
 @import './others/_hero.css';
 
+/* The client calendar */
+@import './others/_calendar.css';
+
 /* Third-party */
 @import 'simplebar-react/dist/simplebar.min.css';
 @import '@xyflow/react/dist/style.css';

@@ -2,6 +2,7 @@ import 'server-only'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { toAppError, unwrap, unwrapMaybe } from '@/server/data/supabase/errors'
 import { recordAudit } from '@/server/actions/audit'
+import { recordActivity } from '@/server/actions/activity'
 import { findClient } from '@/server/actions/clients'
 import { DataError, NotFoundError } from '@/@types/errors'
 import { decisionCode } from '@/utils/decisionLog'
@@ -102,6 +103,7 @@ export async function saveClientDecision(
         )
         if (!build) throw new DataError('That build doesn’t exist for this client.', 'BUILD_NOT_FOUND')
     }
+    const before = decisionId ? await loadDecision(clientId, decisionId) : null
     const { data, error } = await supabaseAdmin().rpc('save_client_decision', {
         p_client_id: clientId,
         p_decision_id: decisionId as string,
@@ -118,7 +120,20 @@ export async function saveClientDecision(
         p_expected_version: input.expectedVersion as number,
     })
     if (error) throw toAppError(error, 'save the decision')
-    return loadDecision(clientId, data as string)
+    const after = await loadDecision(clientId, data as string)
+    const base = { clientId, area: 'decision' as const, subjectId: after.id, subjectLabel: after.code }
+    if (!before) {
+        await recordActivity(user, { ...base, action: 'added', details: { title: after.title, to: after.status } })
+    } else if (before.status !== after.status) {
+        await recordActivity(user, {
+            ...base,
+            action: 'status_changed',
+            details: { from: before.status, to: after.status, title: after.title },
+        })
+    } else {
+        await recordActivity(user, { ...base, action: 'changed', details: { title: after.title } })
+    }
+    return after
 }
 
 export async function getDecisionRevisions(clientId: string, decisionId: string): Promise<DecisionRevision[]> {

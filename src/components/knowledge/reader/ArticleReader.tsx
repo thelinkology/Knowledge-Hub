@@ -61,11 +61,16 @@ export default function ArticleReader({ article, collection, products, preview }
 
     const toc = collection && !preview ? collection : null
     const showToc = !!toc && !tocHidden
+    // On the reading page each part is a card on the grey canvas; the editor's preview stays plain
+    const card = preview
+        ? ''
+        : 'rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-gray-900 print:border-0 print:bg-transparent print:p-0 print:shadow-none'
 
     return (
         <div
             className={classNames(
-                'grid gap-8',
+                'grid',
+                preview ? 'gap-8' : 'gap-5 xl:gap-6',
                 showToc
                     ? 'lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_220px]'
                     : 'xl:grid-cols-[minmax(0,1fr)_220px]',
@@ -73,7 +78,12 @@ export default function ArticleReader({ article, collection, products, preview }
         >
             {showToc && (
                 <aside className="no-print hidden lg:block" aria-label="Table of contents">
-                    <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pr-1 pb-4">
+                    <div
+                        className={classNames(
+                            'sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto',
+                            card ? `${card} p-3` : 'pr-1 pb-4',
+                        )}
+                    >
                         <ArticleToc
                             collection={toc}
                             currentId={article.id}
@@ -119,103 +129,118 @@ export default function ArticleReader({ article, collection, products, preview }
                     </div>
                 )}
 
-                <article className="print-full min-w-0 max-w-3xl">
-                    <div className="mb-3 flex flex-wrap items-center gap-2">
-                        <ArticleKindTag kind={article.kind} />
-                        <ProductTag productId={article.productId} products={products} />
-                        <AudienceTag audience={article.audience} />
-                        {article.status !== 'published' && <PublishStatusTag status={article.status} />}
-                    </div>
-                    <h1 className="text-3xl leading-tight md:text-4xl">{article.title || 'Untitled article'}</h1>
-                    {article.summary && (
-                        <p className="mt-3 text-lg text-gray-600 dark:text-gray-300">{article.summary}</p>
+                <article
+                    className={classNames(
+                        'print-full min-w-0',
+                        card ? `${card} px-5 py-6 sm:px-8 md:px-10 md:py-8` : 'max-w-3xl',
                     )}
-                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-gray-200 pb-4 text-sm text-gray-500 dark:border-gray-700">
-                        <ScopeLabel clientName={article.clientName} className="text-sm" />
-                        <span>Updated {formatDate(article.updatedAt)}</span>
-                        {article.updatedByName && <span>by {article.updatedByName}</span>}
-                        {stats.words > 0 && (
-                            <span className="inline-flex items-center gap-1">
-                                <ClockIcon aria-hidden /> {stats.minutes} min read
-                            </span>
+                >
+                    <div className={classNames(card && 'mx-auto max-w-[50rem]')}>
+                        <div className="mb-3 flex flex-wrap items-center gap-2">
+                            <ArticleKindTag kind={article.kind} />
+                            <ProductTag productId={article.productId} products={products} />
+                            <AudienceTag audience={article.audience} />
+                            {article.status !== 'published' && <PublishStatusTag status={article.status} />}
+                        </div>
+                        <h1 className="text-3xl leading-tight md:text-4xl">{article.title || 'Untitled article'}</h1>
+                        {article.summary && (
+                            <p className="mt-3 text-lg text-gray-600 dark:text-gray-300">{article.summary}</p>
                         )}
-                    </div>
+                        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-gray-200 pb-4 text-sm text-gray-500 dark:border-gray-700">
+                            <ScopeLabel clientName={article.clientName} className="text-sm" />
+                            <span>Updated {formatDate(article.updatedAt)}</span>
+                            {article.updatedByName && <span>by {article.updatedByName}</span>}
+                            {stats.words > 0 && (
+                                <span className="inline-flex items-center gap-1">
+                                    <ClockIcon aria-hidden /> {stats.minutes} min read
+                                </span>
+                            )}
+                        </div>
 
-                    <div className="mt-6">
-                        {article.body.trim() ? (
-                            <MarkdownContent headingIds>{article.body}</MarkdownContent>
-                        ) : (
-                            <p className="text-gray-500">Nothing written yet.</p>
-                        )}
-                    </div>
-
-                    {!preview && childEntries.length > 0 && (
-                        <section aria-labelledby="in-this-section" className="mt-10">
-                            <h2 id="in-this-section" className="text-xl">
-                                In this section
-                            </h2>
-                            <ul className="mt-3 space-y-3">
-                                {childEntries.map((child) => (
-                                    <li key={child.id}>
-                                        <Link
-                                            href={getArticlePath(child.id)}
-                                            className="font-semibold text-primary hover:underline"
-                                        >
-                                            {child.title}
-                                        </Link>
-                                        {child.status !== 'published' && (
-                                            <span className="ml-2 text-xs text-warning">({child.status})</span>
-                                        )}
-                                        {child.summary && (
-                                            <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
-                                                {child.summary}
-                                            </p>
-                                        )}
-                                    </li>
-                                ))}
-                            </ul>
-                        </section>
-                    )}
-
-                    {article.tags.length > 0 && <KeywordTags tags={article.tags} className="mt-8" />}
-
-                    {!preview && (prev || next) && (
-                        <nav
-                            aria-label="Previous and next articles"
-                            className="no-print mt-10 grid gap-3 border-t border-gray-200 pt-6 sm:grid-cols-2 dark:border-gray-700"
-                        >
-                            {prev ? (
-                                <Link
-                                    href={getArticlePath(prev.id)}
-                                    className="rounded-xl border border-gray-200 p-4 hover:border-primary dark:border-gray-700"
-                                >
-                                    <span className="flex items-center gap-1 text-xs text-gray-500">
-                                        <PrevIcon aria-hidden /> Previous
-                                    </span>
-                                    <span className="font-semibold text-gray-900 dark:text-gray-100">{prev.title}</span>
-                                </Link>
+                        <div className="mt-6">
+                            {article.body.trim() ? (
+                                <MarkdownContent headingIds>{article.body}</MarkdownContent>
                             ) : (
-                                <span />
+                                <p className="text-gray-500">Nothing written yet.</p>
                             )}
-                            {next && (
-                                <Link
-                                    href={getArticlePath(next.id)}
-                                    className="rounded-xl border border-gray-200 p-4 text-right hover:border-primary dark:border-gray-700"
-                                >
-                                    <span className="flex items-center justify-end gap-1 text-xs text-gray-500">
-                                        Next <NextIcon aria-hidden />
-                                    </span>
-                                    <span className="font-semibold text-gray-900 dark:text-gray-100">{next.title}</span>
-                                </Link>
-                            )}
-                        </nav>
-                    )}
+                        </div>
+
+                        {!preview && childEntries.length > 0 && (
+                            <section aria-labelledby="in-this-section" className="mt-10">
+                                <h2 id="in-this-section" className="text-xl">
+                                    In this section
+                                </h2>
+                                <ul className="mt-3 space-y-3">
+                                    {childEntries.map((child) => (
+                                        <li key={child.id}>
+                                            <Link
+                                                href={getArticlePath(child.id)}
+                                                className="font-semibold text-primary hover:underline"
+                                            >
+                                                {child.title}
+                                            </Link>
+                                            {child.status !== 'published' && (
+                                                <span className="ml-2 text-xs text-warning">({child.status})</span>
+                                            )}
+                                            {child.summary && (
+                                                <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
+                                                    {child.summary}
+                                                </p>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
+
+                        {article.tags.length > 0 && <KeywordTags tags={article.tags} className="mt-8" />}
+
+                        {!preview && (prev || next) && (
+                            <nav
+                                aria-label="Previous and next articles"
+                                className="no-print mt-10 grid gap-3 border-t border-gray-200 pt-6 sm:grid-cols-2 dark:border-gray-700"
+                            >
+                                {prev ? (
+                                    <Link
+                                        href={getArticlePath(prev.id)}
+                                        className="rounded-xl border border-gray-200 p-4 hover:border-primary dark:border-gray-700"
+                                    >
+                                        <span className="flex items-center gap-1 text-xs text-gray-500">
+                                            <PrevIcon aria-hidden /> Previous
+                                        </span>
+                                        <span className="font-semibold text-gray-900 dark:text-gray-100">
+                                            {prev.title}
+                                        </span>
+                                    </Link>
+                                ) : (
+                                    <span />
+                                )}
+                                {next && (
+                                    <Link
+                                        href={getArticlePath(next.id)}
+                                        className="rounded-xl border border-gray-200 p-4 text-right hover:border-primary dark:border-gray-700"
+                                    >
+                                        <span className="flex items-center justify-end gap-1 text-xs text-gray-500">
+                                            Next <NextIcon aria-hidden />
+                                        </span>
+                                        <span className="font-semibold text-gray-900 dark:text-gray-100">
+                                            {next.title}
+                                        </span>
+                                    </Link>
+                                )}
+                            </nav>
+                        )}
+                    </div>
                 </article>
             </div>
 
             <aside className="no-print hidden xl:block">
                 {outline.length > 0 && (
-                    <DocumentOutline outline={outline} title="In this article" className="sticky top-20" />
+                    <DocumentOutline
+                        outline={outline}
+                        title="In this article"
+                        className={classNames('sticky top-20', card && `${card} p-4`)}
+                    />
                 )}
             </aside>
 

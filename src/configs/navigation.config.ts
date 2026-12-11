@@ -10,8 +10,10 @@ import {
     clientsPath,
     homePath,
     intakesPath,
+    issuesPath,
     knowledgePath,
     libraryPath,
+    workloadPath,
 } from './app.config'
 import { NAV_ITEM_TYPE_ITEM, NAV_ITEM_TYPE_TITLE } from '@/constants/navigation.constant'
 import type { NavigationTree } from '@/@types/navigation'
@@ -58,6 +60,8 @@ const navigationConfig: NavigationTree[] = [
         item('knowledge', knowledgePath, 'Knowledge', 'knowledge', ['knowledge.read']),
         item('library', libraryPath, 'Library', 'library', ['library.read']),
         item('clients', clientsPath, 'Clients', 'clients', ['clients.read']),
+        item('issues', issuesPath, 'Issues', 'issues', ['issues.use']),
+        item('workload', workloadPath, 'Team workload', 'workload', ['clients.read'], 'Workload'),
         item('chat', chatPath, 'Chat', 'chat', ['chat.use']),
     ]),
     section('requirements', 'Requirements', [

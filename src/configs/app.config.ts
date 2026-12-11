@@ -36,9 +36,27 @@ export const getAssetEditPath = (assetId: string) => `${libraryPath}/${assetId}/
 // Clients
 export const clientsPath = '/clients'
 export type ClientTab =
-    'overview' | 'tasks' | 'knowledge' | 'library' | 'intakes' | 'brds' | 'instructions' | 'files' | 'decisions'
+    | 'overview'
+    | 'tasks'
+    | 'issues'
+    | 'calendar'
+    | 'activity'
+    | 'knowledge'
+    | 'library'
+    | 'intakes'
+    | 'brds'
+    | 'instructions'
+    | 'files'
+    | 'decisions'
 export const getClientPath = (clientId: string, tab?: ClientTab) =>
     tab && tab !== 'overview' ? `${clientsPath}/${clientId}?tab=${tab}` : `${clientsPath}/${clientId}`
+
+// Issue log: issues clients report (viewers see their own clients'; the team sees every client's)
+export const issuesPath = '/issues'
+export const getIssuePath = (issueId: string) => `${issuesPath}/${issueId}`
+
+// Team workload: everyone's tasks and issues across clients
+export const workloadPath = '/workload'
 
 // Chat: ask Claude about everything in the hub
 export const chatPath = '/chat'

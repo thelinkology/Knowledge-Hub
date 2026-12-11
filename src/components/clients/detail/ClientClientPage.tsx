@@ -4,7 +4,6 @@ import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import Button from '@/components/ui/Button'
-import Tabs from '@/components/ui/Tabs'
 import PageHeader from '@/components/shared/PageHeader'
 import ErrorState from '@/components/shared/ErrorState'
 import Loading from '@/components/shared/Loading'
@@ -13,6 +12,7 @@ import { ClientStatusTag, ProductTags } from '@/components/shared/KnowledgeTags'
 import ClientOverview from './ClientOverview'
 import ClientEditForm from './ClientEditForm'
 import DeleteClientDialog from './DeleteClientDialog'
+import ClientSectionNav, { clientSectionGroups } from './ClientSectionNav'
 import ClientKnowledgeTab from '@/components/clients/tabs/ClientKnowledgeTab'
 import ClientLibraryTab from '@/components/clients/tabs/ClientLibraryTab'
 import ClientIntakesTab from '@/components/clients/tabs/ClientIntakesTab'
@@ -21,15 +21,11 @@ import ClientInstructionsTab from '@/components/clients/tabs/ClientInstructionsT
 import ClientFilesTab from '@/components/clients/tabs/ClientFilesTab'
 import ClientDecisionsTab from '@/components/clients/tabs/ClientDecisionsTab'
 import ClientTasksTab from '@/components/clients/tabs/ClientTasksTab'
+import ClientIssuesTab from '@/components/clients/tabs/ClientIssuesTab'
+import ClientCalendarTab from '@/components/clients/tabs/ClientCalendarTab'
+import ClientActivityTab from '@/components/clients/tabs/ClientActivityTab'
 import ClaudeCodeDialog from '@/components/clients/workspace/ClaudeCodeDialog'
-import navigationIcon, {
-    CodeIcon,
-    DeleteIcon,
-    EditIcon,
-    ExternalLinkIcon,
-    InfoIcon,
-    PeopleIcon,
-} from '@/configs/icons.config'
+import navigationIcon, { CodeIcon, DeleteIcon, EditIcon, ExternalLinkIcon, PeopleIcon } from '@/configs/icons.config'
 import { clientsPath, getClientPath, type ClientTab } from '@/configs/app.config'
 import { useClientStore, useProductsStore } from '@/stores/AppStores'
 import useSession from '@/utils/hooks/useSession'
@@ -77,18 +73,11 @@ function ClientView({ client }: { client: Client }) {
     const [confirmDelete, setConfirmDelete] = useState(false)
     const [claudeCode, setClaudeCode] = useState(false)
 
-    const tabs: ClientTab[] = [
-        'overview',
-        'tasks',
-        'instructions',
-        ...(canRequirements ? (['intakes', 'brds'] as const) : []),
-        'decisions',
-        'files',
-        'knowledge',
-        'library',
-    ]
+    const groups = clientSectionGroups(canRequirements)
+    const tabs = groups.flatMap((g) => g.sections.map((section) => section.tab))
     const requested = searchParams.get('tab') as ClientTab | null
     const tab: ClientTab = requested && tabs.includes(requested) ? requested : 'overview'
+    const sectionLabel = groups.flatMap((g) => g.sections).find((section) => section.tab === tab)?.label
 
     // The tab lives in the URL (?tab=), so it can be shared and survives a reload; no server round trip
     const selectTab = (next: ClientTab) => window.history.replaceState(null, '', getClientPath(client.id, next))
@@ -204,85 +193,28 @@ function ClientView({ client }: { client: Client }) {
                 })}
             </div>
 
-            <Tabs value={tab} onChange={(value) => selectTab(value as ClientTab)}>
-                <Tabs.TabList className="mb-6">
-                    <Tabs.TabNav value="overview" icon={<InfoIcon />}>
-                        Overview
-                    </Tabs.TabNav>
-                    <Tabs.TabNav value="tasks" icon={navigationIcon.tasks} disabled={editing}>
-                        Tasks
-                    </Tabs.TabNav>
-                    <Tabs.TabNav value="instructions" icon={navigationIcon.agent} disabled={editing}>
-                        Instructions
-                    </Tabs.TabNav>
-                    {canRequirements && (
-                        <Tabs.TabNav value="intakes" icon={navigationIcon.intake} disabled={editing}>
-                            Intakes
-                        </Tabs.TabNav>
-                    )}
-                    {canRequirements && (
-                        <Tabs.TabNav value="brds" icon={navigationIcon.brd} disabled={editing}>
-                            BRDs
-                        </Tabs.TabNav>
-                    )}
-                    <Tabs.TabNav value="decisions" icon={navigationIcon.decisions} disabled={editing}>
-                        Decision log
-                    </Tabs.TabNav>
-                    <Tabs.TabNav value="files" icon={navigationIcon.folder} disabled={editing}>
-                        Builds &amp; files
-                    </Tabs.TabNav>
-                    <Tabs.TabNav value="knowledge" icon={navigationIcon.knowledge} disabled={editing}>
-                        Knowledge
-                    </Tabs.TabNav>
-                    <Tabs.TabNav value="library" icon={navigationIcon.library} disabled={editing}>
-                        Library
-                    </Tabs.TabNav>
-                </Tabs.TabList>
-                <Tabs.TabContent value="overview">
-                    {editing ? (
+            <ClientSectionNav groups={groups} tab={tab} onSelect={selectTab} disabled={editing} />
+
+            {/* Only the open section is mounted: each loads its own data */}
+            <div role="tabpanel" aria-label={sectionLabel}>
+                {tab === 'overview' &&
+                    (editing ? (
                         <ClientEditForm client={client} onDone={() => setEditing(false)} />
                     ) : (
                         <ClientOverview client={client} canManage={canManage} onEdit={startEditing} />
-                    )}
-                </Tabs.TabContent>
-                <Tabs.TabContent value="knowledge">
-                    <ClientKnowledgeTab client={option} />
-                </Tabs.TabContent>
-                <Tabs.TabContent value="library">
-                    <ClientLibraryTab client={option} />
-                </Tabs.TabContent>
-                {canRequirements && (
-                    <Tabs.TabContent value="intakes">
-                        <ClientIntakesTab clientId={client.id} />
-                    </Tabs.TabContent>
-                )}
-                {canRequirements && (
-                    <Tabs.TabContent value="brds">
-                        <ClientBrdsTab clientId={client.id} />
-                    </Tabs.TabContent>
-                )}
-                {/* Mounted only while selected: each loads its own data */}
-                {tab === 'tasks' && (
-                    <Tabs.TabContent value="tasks">
-                        <ClientTasksTab clientId={client.id} />
-                    </Tabs.TabContent>
-                )}
-                {tab === 'instructions' && (
-                    <Tabs.TabContent value="instructions">
-                        <ClientInstructionsTab client={client} />
-                    </Tabs.TabContent>
-                )}
-                {tab === 'files' && (
-                    <Tabs.TabContent value="files">
-                        <ClientFilesTab client={client} />
-                    </Tabs.TabContent>
-                )}
-                {tab === 'decisions' && (
-                    <Tabs.TabContent value="decisions">
-                        <ClientDecisionsTab client={client} />
-                    </Tabs.TabContent>
-                )}
-            </Tabs>
+                    ))}
+                {tab === 'tasks' && <ClientTasksTab clientId={client.id} />}
+                {tab === 'issues' && <ClientIssuesTab clientId={client.id} />}
+                {tab === 'calendar' && <ClientCalendarTab clientId={client.id} />}
+                {tab === 'activity' && <ClientActivityTab clientId={client.id} />}
+                {tab === 'instructions' && <ClientInstructionsTab client={client} />}
+                {tab === 'decisions' && <ClientDecisionsTab client={client} />}
+                {tab === 'files' && <ClientFilesTab client={client} />}
+                {tab === 'intakes' && <ClientIntakesTab clientId={client.id} />}
+                {tab === 'brds' && <ClientBrdsTab clientId={client.id} />}
+                {tab === 'knowledge' && <ClientKnowledgeTab client={option} />}
+                {tab === 'library' && <ClientLibraryTab client={option} />}
+            </div>
 
             {canManage && claudeCode && <ClaudeCodeDialog client={client} onClose={() => setClaudeCode(false)} />}
             {canManage && (

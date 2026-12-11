@@ -9,6 +9,7 @@ import type {
     SetUserClientsInput,
     UpdateProfileInput,
     UserAccount,
+    RoleSummary,
     UsersQuery,
 } from '@/@types/users/UserAccount'
 import type { AuditEvent, AuditQuery } from '@/@types/audit/AuditEvent'
@@ -23,18 +24,32 @@ export const apiUpdateProfile = (input: UpdateProfileInput) =>
 
 // ── Administration ──
 
-export const getUsersUrl = ({ q, role, page }: Partial<UsersQuery>) => {
+export const getUsersUrl = ({ q, role, status, page }: Partial<UsersQuery>) => {
     const params = new URLSearchParams()
     if (q) params.set('q', q)
     if (role) params.set('role', role)
+    if (status) params.set('status', status)
     params.set('page', String(page ?? 1))
     return `/admin/users?${params}`
 }
 
 export const apiGetUsers = async (query: Partial<UsersQuery>) => {
     const result = await api.fetchJson<Collection<UserAccount>>({ method: 'get', url: getUsersUrl(query) })
-    return { ...result, records: result.records.map((u) => ({ ...u, createdAt: tryParseDate(u.createdAt) as Date })) }
+    return {
+        ...result,
+        records: result.records.map((u) => ({
+            ...u,
+            createdAt: tryParseDate(u.createdAt) as Date,
+            lastSignInAt: u.lastSignInAt ? (tryParseDate(u.lastSignInAt) as Date) : null,
+        })),
+    }
 }
+
+export const roleSummariesUrl = '/admin/users/roles'
+
+/** How many people have each role, and a few of them */
+export const useSWRRoleSummaries = (config?: SWRConfiguration<RoleSummary[]>) =>
+    useSWR(roleSummariesUrl, () => api.fetchJson<RoleSummary[]>({ method: 'get', url: roleSummariesUrl }), config)
 
 export const useSWRUsers = (query: Partial<UsersQuery>, config?: SWRConfiguration<Collection<UserAccount>>) =>
     useSWR(getUsersUrl(query), () => apiGetUsers(query), { keepPreviousData: true, ...config })

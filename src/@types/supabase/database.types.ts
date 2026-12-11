@@ -565,6 +565,63 @@ export type Database = {
                     },
                 ]
             }
+            client_activity: {
+                Row: {
+                    id: string
+                    client_id: string
+                    actor_id: string | null
+                    area: Database['public']['Enums']['activity_area']
+                    action: string
+                    subject_id: string | null
+                    subject_label: string
+                    details: Json
+                    mentions: string[]
+                    shared_with_client: boolean
+                    created_at: string
+                }
+                Insert: {
+                    id?: string
+                    client_id: string
+                    actor_id?: string | null
+                    area: Database['public']['Enums']['activity_area']
+                    action: string
+                    subject_id?: string | null
+                    subject_label?: string
+                    details?: Json
+                    mentions?: string[]
+                    shared_with_client?: boolean
+                    created_at?: string
+                }
+                Update: {
+                    id?: string
+                    client_id?: string
+                    actor_id?: string | null
+                    area?: Database['public']['Enums']['activity_area']
+                    action?: string
+                    subject_id?: string | null
+                    subject_label?: string
+                    details?: Json
+                    mentions?: string[]
+                    shared_with_client?: boolean
+                    created_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_activity_actor_id_fkey'
+                        columns: ['actor_id']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_activity_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             client_builds: {
                 Row: {
                     id: string
@@ -766,6 +823,85 @@ export type Database = {
                     },
                 ]
             }
+            client_events: {
+                Row: {
+                    id: string
+                    client_id: string
+                    title: string
+                    notes: string
+                    kind: Database['public']['Enums']['event_kind']
+                    starts_on: string
+                    ends_on: string
+                    start_time: string | null
+                    end_time: string | null
+                    location: string
+                    repeat: Database['public']['Enums']['event_repeat']
+                    repeat_until: string | null
+                    created_by: string | null
+                    updated_by: string | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    client_id: string
+                    title: string
+                    notes?: string
+                    kind?: Database['public']['Enums']['event_kind']
+                    starts_on: string
+                    ends_on: string
+                    start_time?: string | null
+                    end_time?: string | null
+                    location?: string
+                    repeat?: Database['public']['Enums']['event_repeat']
+                    repeat_until?: string | null
+                    created_by?: string | null
+                    updated_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    client_id?: string
+                    title?: string
+                    notes?: string
+                    kind?: Database['public']['Enums']['event_kind']
+                    starts_on?: string
+                    ends_on?: string
+                    start_time?: string | null
+                    end_time?: string | null
+                    location?: string
+                    repeat?: Database['public']['Enums']['event_repeat']
+                    repeat_until?: string | null
+                    created_by?: string | null
+                    updated_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_events_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_events_created_by_fkey'
+                        columns: ['created_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_events_updated_by_fkey'
+                        columns: ['updated_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             client_file_versions: {
                 Row: {
                     id: string
@@ -897,6 +1033,206 @@ export type Database = {
                     },
                 ]
             }
+            client_issue_assignees: {
+                Row: {
+                    issue_id: string
+                    user_id: string
+                }
+                Insert: {
+                    issue_id: string
+                    user_id: string
+                }
+                Update: {
+                    issue_id?: string
+                    user_id?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_issue_assignees_issue_id_fkey'
+                        columns: ['issue_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_issues'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_issue_assignees_user_id_fkey'
+                        columns: ['user_id']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            client_issue_attachments: {
+                Row: {
+                    id: string
+                    issue_id: string
+                    storage_path: string
+                    file_name: string
+                    size_bytes: number
+                    content_kind: string
+                    uploaded_by: string | null
+                    created_at: string
+                    comment_id: string | null
+                }
+                Insert: {
+                    id?: string
+                    issue_id: string
+                    storage_path: string
+                    file_name: string
+                    size_bytes: number
+                    content_kind: string
+                    uploaded_by?: string | null
+                    created_at?: string
+                    comment_id?: string | null
+                }
+                Update: {
+                    id?: string
+                    issue_id?: string
+                    storage_path?: string
+                    file_name?: string
+                    size_bytes?: number
+                    content_kind?: string
+                    uploaded_by?: string | null
+                    created_at?: string
+                    comment_id?: string | null
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_issue_attachments_comment_id_fkey'
+                        columns: ['comment_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_issue_comments'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_issue_attachments_issue_id_fkey'
+                        columns: ['issue_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_issues'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_issue_attachments_uploaded_by_fkey'
+                        columns: ['uploaded_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            client_issue_comments: {
+                Row: {
+                    id: string
+                    issue_id: string
+                    author_id: string | null
+                    body: string
+                    created_at: string
+                }
+                Insert: {
+                    id?: string
+                    issue_id: string
+                    author_id?: string | null
+                    body: string
+                    created_at?: string
+                }
+                Update: {
+                    id?: string
+                    issue_id?: string
+                    author_id?: string | null
+                    body?: string
+                    created_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_issue_comments_author_id_fkey'
+                        columns: ['author_id']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_issue_comments_issue_id_fkey'
+                        columns: ['issue_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_issues'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            client_issues: {
+                Row: {
+                    id: string
+                    client_id: string
+                    number: number
+                    title: string
+                    description: string
+                    status: Database['public']['Enums']['issue_status']
+                    priority: Database['public']['Enums']['issue_priority']
+                    labels: string[]
+                    due_on: string | null
+                    reported_by: string | null
+                    updated_by: string | null
+                    resolved_at: string | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    client_id: string
+                    number: number
+                    title: string
+                    description?: string
+                    status?: Database['public']['Enums']['issue_status']
+                    priority?: Database['public']['Enums']['issue_priority']
+                    labels?: string[]
+                    due_on?: string | null
+                    reported_by?: string | null
+                    updated_by?: string | null
+                    resolved_at?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    client_id?: string
+                    number?: number
+                    title?: string
+                    description?: string
+                    status?: Database['public']['Enums']['issue_status']
+                    priority?: Database['public']['Enums']['issue_priority']
+                    labels?: string[]
+                    due_on?: string | null
+                    reported_by?: string | null
+                    updated_by?: string | null
+                    resolved_at?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_issues_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_issues_reported_by_fkey'
+                        columns: ['reported_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_issues_updated_by_fkey'
+                        columns: ['updated_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             client_members: {
                 Row: {
                     client_id: string
@@ -1016,6 +1352,7 @@ export type Database = {
                     updated_by: string | null
                     created_at: string
                     updated_at: string
+                    starts_on: string | null
                 }
                 Insert: {
                     id?: string
@@ -1033,6 +1370,7 @@ export type Database = {
                     updated_by?: string | null
                     created_at?: string
                     updated_at?: string
+                    starts_on?: string | null
                 }
                 Update: {
                     id?: string
@@ -1050,6 +1388,7 @@ export type Database = {
                     updated_by?: string | null
                     created_at?: string
                     updated_at?: string
+                    starts_on?: string | null
                 }
                 Relationships: [
                     {
@@ -1744,6 +2083,10 @@ export type Database = {
                 }
                 Returns: Json
             }
+            add_client_issue_comment: {
+                Args: { p_issue_id: string; p_author_id: string; p_body: string; p_attachment_ids: string[] }
+                Returns: string
+            }
             can_read_client: {
                 Args: { p_client_id: string }
                 Returns: boolean
@@ -1759,6 +2102,24 @@ export type Database = {
             is_editor: {
                 Args: never
                 Returns: boolean
+            }
+            list_user_accounts: {
+                Args: {
+                    p_q: string
+                    p_role: Database['public']['Enums']['app_role']
+                    p_status: string
+                    p_offset: number
+                    p_limit: number
+                }
+                Returns: {
+                    id: string
+                    email: string
+                    display_name: string
+                    role: Database['public']['Enums']['app_role']
+                    created_at: string
+                    last_sign_in_at: string
+                    total: number
+                }[]
             }
             move_client_task: {
                 Args: {
@@ -1796,6 +2157,16 @@ export type Database = {
                     p_fields: Json
                     p_saved_by: string
                     p_expected_version: number
+                }
+                Returns: string
+            }
+            save_client_issue: {
+                Args: {
+                    p_client_id: string
+                    p_issue_id: string
+                    p_fields: Json
+                    p_assignee_ids: string[]
+                    p_saved_by: string
                 }
                 Returns: string
             }
@@ -1842,6 +2213,7 @@ export type Database = {
             }
         }
         Enums: {
+            activity_area: 'task' | 'issue' | 'file' | 'decision' | 'event' | 'build'
             app_role: 'viewer' | 'editor' | 'admin'
             article_kind: 'concept' | 'how_to' | 'tutorial' | 'reference' | 'troubleshooting' | 'best_practice'
             asset_kind: 'script' | 'reference_architecture' | 'demo_asset' | 'component' | 'template'
@@ -1852,7 +2224,11 @@ export type Database = {
             chat_role: 'user' | 'assistant'
             client_status: 'prospect' | 'active' | 'inactive'
             decision_status: 'open' | 'agreed' | 'superseded' | 'withdrawn'
+            event_kind: 'meeting' | 'workshop' | 'milestone' | 'deadline' | 'go_live' | 'other'
+            event_repeat: 'none' | 'weekly' | 'monthly'
             intake_status: 'draft' | 'in_review' | 'complete'
+            issue_priority: 'low' | 'normal' | 'high' | 'urgent'
+            issue_status: 'open' | 'in_progress' | 'waiting_on_client' | 'resolved' | 'closed'
             publish_status: 'draft' | 'published' | 'archived'
             question_type: 'text' | 'long_text' | 'single_choice' | 'multi_choice' | 'yes_no' | 'number'
             rule_kind: 'gotcha' | 'best_practice'

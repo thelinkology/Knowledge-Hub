@@ -63,6 +63,8 @@ export interface ClientTask {
     status: TaskStatus
     kind: TaskKind
     priority: TaskPriority
+    /** YYYY-MM-DD: when work starts (the Gantt bar's left end) */
+    startsOn: string | null
     /** YYYY-MM-DD */
     dueOn: string | null
     buildId: string | null
@@ -77,22 +79,30 @@ export interface ClientTask {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
+const optionalDate = z
+    .string()
+    .trim()
+    .nullable()
+    .transform((value) => value || null)
+    .refine((value) => value === null || (DATE.test(value) && !Number.isNaN(Date.parse(value))), 'Pick a date')
+
 /** POST /api/clients/[clientId]/tasks, PUT …/tasks/[taskId] */
-export const SaveTaskSchema = z.object({
-    title: z.string().trim().min(2, 'Say what needs doing').max(200),
-    details: z.string().max(20000).default(''),
-    status: z.enum(TASK_STATUSES),
-    kind: z.enum(TASK_KINDS),
-    priority: z.enum(TASK_PRIORITIES),
-    dueOn: z
-        .string()
-        .trim()
-        .nullable()
-        .transform((value) => value || null)
-        .refine((value) => value === null || (DATE.test(value) && !Number.isNaN(Date.parse(value))), 'Pick a date'),
-    buildId: z.string().uuid().nullable(),
-    assigneeIds: z.array(z.string().uuid()).max(10, 'Assign 10 people at most').default([]),
-})
+export const SaveTaskSchema = z
+    .object({
+        title: z.string().trim().min(2, 'Say what needs doing').max(200),
+        details: z.string().max(20000).default(''),
+        status: z.enum(TASK_STATUSES),
+        kind: z.enum(TASK_KINDS),
+        priority: z.enum(TASK_PRIORITIES),
+        startsOn: optionalDate.default(null),
+        dueOn: optionalDate,
+        buildId: z.string().uuid().nullable(),
+        assigneeIds: z.array(z.string().uuid()).max(10, 'Assign 10 people at most').default([]),
+    })
+    .refine((input) => !input.startsOn || !input.dueOn || input.startsOn <= input.dueOn, {
+        message: 'Start on or before the due date',
+        path: ['startsOn'],
+    })
 export type SaveTaskInput = z.infer<typeof SaveTaskSchema>
 
 /** POST /api/clients/[clientId]/tasks/[taskId]/move */

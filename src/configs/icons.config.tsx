@@ -5,6 +5,8 @@
 import type { ReactNode } from 'react'
 import type { DiagramIconKey } from '@/@types/library/DiagramComponent'
 import {
+    TbActivity,
+    TbTimeline,
     TbAdjustmentsHorizontal,
     TbAlertTriangle,
     TbAlignLeft,
@@ -21,6 +23,7 @@ import {
     TbBook,
     TbBooks,
     TbBox,
+    TbBug,
     TbBuildingSkyscraper,
     TbBulb,
     TbCalendar,
@@ -54,6 +57,7 @@ import {
     TbFileSpreadsheet,
     TbFileText,
     TbFilter,
+    TbFlag,
     TbFocusCentered,
     TbFolder,
     TbDots,
@@ -92,6 +96,7 @@ import {
     TbMoon,
     TbNote,
     TbPackage,
+    TbPaperclip,
     TbPencil,
     TbPhoto,
     TbPlayerPlay,
@@ -108,6 +113,7 @@ import {
     TbRoute,
     TbSchool,
     TbSearch,
+    TbSelector,
     TbSend,
     TbMessageChatbot,
     TbPlayerStopFilled,
@@ -128,9 +134,11 @@ import {
     TbTrash,
     TbUpload,
     TbUser,
+    TbUserCircle,
     TbUserCog,
     TbUserPlus,
     TbUsers,
+    TbUsersGroup,
     TbVideo,
     TbWorld,
     TbX,
@@ -199,6 +207,9 @@ export const InfoIcon = TbInfoCircle
 export const LockedIcon = TbLock
 export const ClockIcon = TbClock
 export const CalendarIcon = TbCalendar
+/** The task board's views */
+export const GanttIcon = TbTimeline
+export const BoardIcon = TbLayoutKanban
 export const DurationIcon = TbHourglass
 export const NotificationIcon = TbBell
 export const DarkModeIcon = TbMoon
@@ -213,8 +224,16 @@ export const RolesIcon = TbUserCog
 export const SettingsIcon = TbAdjustmentsHorizontal
 export const AuditIcon = TbShieldLock
 
-// ── Task board ──
+// ── Task board, issue log, calendar, activity ──
 export const CommentIcon = TbMessageCircle
+export const IssueIcon = TbBug
+export const PriorityIcon = TbFlag
+export const AttachmentIcon = TbPaperclip
+export const AssigneeIcon = TbUserCircle
+export const StatusIcon = TbCircleCheck
+export const ActivityIcon = TbActivity
+export const MentionIcon = TbUser
+export const ChooseIcon = TbSelector
 
 // ── File browser (client builds & files, library folders) ──
 export const FolderIcon = TbFolderFilled
@@ -267,6 +286,10 @@ const navigationIcon = {
     folder: <TbFolders />,
     decisions: <TbGavel />,
     tasks: <TbLayoutKanban />,
+    issues: <TbBug />,
+    calendar: <TbCalendar />,
+    activity: <TbActivity />,
+    workload: <TbUsersGroup />,
     audit: <TbShieldLock />,
     recent: <TbCompass />,
     help: <TbLifebuoy />,

@@ -11,6 +11,7 @@ import { getArticleEditPath, getArticlePath, getCollectionPath, knowledgePath } 
 import { useArticleViewStore, useProductsStore } from '@/stores/AppStores'
 import useSession from '@/utils/hooks/useSession'
 import { usePageBreadcrumbs } from '@/utils/hooks/useBreadcrumbs'
+import { useMutedCanvas } from '@/utils/hooks/usePageCanvas'
 import { ancestorsOf } from '@/utils/articleTree'
 
 interface ArticleClientPageProps {
@@ -24,6 +25,7 @@ export default function ArticleClientPage({ articleId }: ArticleClientPageProps)
     const error = useArticleViewStore(articleId, (s) => s.error)
     const refresh = useArticleViewStore(articleId, (s) => s.refresh)
     const products = useProductsStore((s) => s.data)
+    useMutedCanvas()
 
     const collection = view?.collection ?? null
     const ancestors = useMemo(

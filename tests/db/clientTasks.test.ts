@@ -157,3 +157,28 @@ describe('client tasks', () => {
         ).rejects.toThrow(/permission denied/)
     })
 })
+
+describe('task start dates (20261211000600)', () => {
+    const dates = async (id: string) =>
+        (
+            await db.query<{ starts_on: string | null; due_on: string | null }>(
+                `select starts_on::text, due_on::text from public.client_tasks where id = $1`,
+                [id],
+            )
+        ).rows[0]
+
+    it('saves a start date, keeps it when left out and clears it when null', async () => {
+        const id = await save({ title: 'Model the data', startsOn: '2026-07-13', dueOn: '2026-07-17' })
+        expect(await dates(id)).toEqual({ starts_on: '2026-07-13', due_on: '2026-07-17' })
+        await save({ title: 'Model the data (renamed)' }, id)
+        expect(await dates(id)).toEqual({ starts_on: '2026-07-13', due_on: '2026-07-17' })
+        await save({ startsOn: null }, id)
+        expect(await dates(id)).toEqual({ starts_on: null, due_on: '2026-07-17' })
+    })
+
+    it('refuses a start after the due date', async () => {
+        await expect(save({ title: 'Backwards', startsOn: '2026-08-02', dueOn: '2026-08-01' })).rejects.toThrow(
+            /client_tasks_dates_check/,
+        )
+    })
+})

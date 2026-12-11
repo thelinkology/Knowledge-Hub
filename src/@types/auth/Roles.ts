@@ -16,11 +16,12 @@ export const PERMISSIONS = [
     'users.manage', // invite people and change roles
     'audit.view',
     'chat.use', // the Chat page: ask Claude about everything in the hub (knowledge, library, client data)
+    'issues.use', // the issue log: read, report and comment on issues (viewers: their own clients' only)
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
 export const rolePermissions: Record<Role, readonly Permission[]> = {
-    viewer: ['knowledge.read'],
+    viewer: ['knowledge.read', 'issues.use'],
     editor: [
         'knowledge.read',
         'library.read',
@@ -29,6 +30,7 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
         'clients.manage',
         'requirements.manage',
         'chat.use',
+        'issues.use',
     ],
     admin: [
         'knowledge.read',
@@ -41,6 +43,7 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
         'users.manage',
         'audit.view',
         'chat.use',
+        'issues.use',
     ],
 }
 
@@ -48,6 +51,13 @@ export const roleLabel: Record<Role, string> = {
     viewer: 'Viewer',
     editor: 'Editor',
     admin: 'Administrator',
+}
+
+/** What each role can do (the role cards on Users & roles, and the role-change confirmation) */
+export const roleDescription: Record<Role, string> = {
+    viewer: 'Viewers read published shared knowledge plus the knowledge of the clients they’re assigned to, and report and follow those clients’ issues. They don’t see the library or client pages, and can’t edit knowledge.',
+    editor: 'Editors write and publish knowledge and library assets, manage clients, and run discovery intakes and BRDs.',
+    admin: 'Administrators can also invite people, change roles, edit products and intake rules, and issue Copilot API keys. Only give this to people who run the hub.',
 }
 
 export const roleTagClass: Record<Role, string> = {

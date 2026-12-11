@@ -11,6 +11,7 @@ const task = (number: number, status: TaskStatus, position: number): ClientTask 
     status,
     kind: 'task',
     priority: 'normal',
+    startsOn: null,
     dueOn: null,
     buildId: null,
     buildTag: null,
