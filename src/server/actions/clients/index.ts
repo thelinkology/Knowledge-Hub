@@ -7,9 +7,20 @@ import { knownProductIds } from '@/server/actions/products'
 import { DataError, NotFoundError } from '@/@types/errors'
 import { hasPermission } from '@/@types/auth/Roles'
 import { slugify } from '@/utils/slugs'
+import { allInOrder } from '@/utils/promises'
+import { dateKey, nextOccurrence } from '@/utils/calendar'
+import { inClientScope, type ClientScope } from '@/utils/clientScope'
+import { OPEN_ISSUE_STATUSES } from '@/@types/issues/ClientIssue'
 import type { SessionUser } from '@/@types/auth/SessionUser'
-import type { Client, ClientInput, ClientOption, ClientsQuery, ClientSummary } from '@/@types/clients/Client'
-import type { ClientScope } from '@/utils/clientScope'
+import type { EventRepeat } from '@/@types/calendar/ClientEvent'
+import type {
+    Client,
+    ClientInput,
+    ClientNextEvent,
+    ClientOption,
+    ClientsQuery,
+    ClientSummary,
+} from '@/@types/clients/Client'
 
 const SUMMARY_SELECT =
     'id, name, slug, industry, summary, status, product_ids, updated_at, owner:profiles!clients_owner_id_fkey(display_name)'
@@ -92,32 +103,112 @@ const countWork = async (table: 'intakes' | 'brds', clientId: string) =>
     (await supabaseAdmin().from(table).select('id', { count: 'exact', head: true }).eq('client_id', clientId)).count ??
     0
 
-/** The client with counts. Viewers' counts include only what they can open (published knowledge, no requirements). */
+const countTasks = async (clientId: string, overdueBefore?: string) => {
+    let query = supabaseAdmin()
+        .from('client_tasks')
+        .select('id', { count: 'exact', head: true })
+        .eq('client_id', clientId)
+        .neq('status', 'done')
+    if (overdueBefore) query = query.lt('due_on', overdueBefore)
+    return (await query).count ?? 0
+}
+
+const countOpenIssues = async (clientId: string, overdueBefore?: string) => {
+    let query = supabaseAdmin()
+        .from('client_issues')
+        .select('id', { count: 'exact', head: true })
+        .eq('client_id', clientId)
+        .in('status', [...OPEN_ISSUE_STATUSES])
+    if (overdueBefore) query = query.lt('due_on', overdueBefore)
+    return (await query).count ?? 0
+}
+
+/**
+ * The first event occurrence starting today or later. Reads the events that can still occur (one-off events from
+ * today, repeating ones not yet ended), earliest first; 200 is far more than a client's calendar holds.
+ */
+async function findNextEvent(clientId: string, today: string): Promise<ClientNextEvent | null> {
+    const rows = unwrap(
+        await supabaseAdmin()
+            .from('client_events')
+            .select('id, title, starts_on, ends_on, start_time, end_time, repeat, repeat_until')
+            .eq('client_id', clientId)
+            .or(`starts_on.gte.${today},repeat_until.gte.${today}`)
+            .order('starts_on')
+            .limit(200),
+        'load the next event',
+    )
+    const next = nextOccurrence(
+        rows.map((row) => ({
+            id: row.id,
+            title: row.title,
+            startsOn: row.starts_on,
+            endsOn: row.ends_on,
+            startTime: row.start_time ? row.start_time.slice(0, 5) : null,
+            endTime: row.end_time ? row.end_time.slice(0, 5) : null,
+            repeat: row.repeat as EventRepeat,
+            repeatUntil: row.repeat_until,
+        })),
+        today,
+    )
+    return next && { title: next.item.title, startsOn: next.startsOn, startTime: next.item.startTime }
+}
+
+/**
+ * The client with counts. Viewers' counts include only what they can open (published knowledge, no requirements;
+ * tasks and the calendar need `clients.read`, issues `issues.use` on one of their clients). Overdue and the next
+ * event are measured against the server's current date (`today`): simple, and at most a few hours off for people
+ * far from the server's time zone.
+ */
 export async function getClient(clientId: string, viewer?: SessionUser): Promise<Client> {
     const publishedOnly = !!viewer && !hasPermission(viewer.role, 'knowledge.manage')
     const seesRequirements = !viewer || hasPermission(viewer.role, 'requirements.manage')
-    const row = unwrapMaybe(
-        await supabaseAdmin()
-            .from('clients')
-            .select(`${SUMMARY_SELECT}, website, notes, owner_id, created_at`)
-            .eq('id', clientId)
-            .maybeSingle(),
-        'load the client',
-    )
-    if (!row) throw new NotFoundError('That client doesn’t exist.', 'CLIENT_NOT_FOUND')
-    const [articles, assets, intakes, brds] = await Promise.all([
-        count('articles', clientId, publishedOnly),
-        count('library_assets', clientId, publishedOnly),
-        seesRequirements ? countWork('intakes', clientId) : 0,
-        seesRequirements ? countWork('brds', clientId) : 0,
-    ])
+    const seesWork = !viewer || hasPermission(viewer.role, 'clients.read')
+    const seesIssues =
+        !viewer || (hasPermission(viewer.role, 'issues.use') && inClientScope(viewer.clientIds, clientId))
+    const today = dateKey(new Date())
+    const loadRow = async () => {
+        const found = unwrapMaybe(
+            await supabaseAdmin()
+                .from('clients')
+                .select(`${SUMMARY_SELECT}, website, notes, owner_id, created_at`)
+                .eq('id', clientId)
+                .maybeSingle(),
+            'load the client',
+        )
+        if (!found) throw new NotFoundError('That client doesn’t exist.', 'CLIENT_NOT_FOUND')
+        return found
+    }
+    // One query each, all at once; "not found" (the first step) wins over any count's error
+    const [row, articles, assets, intakes, brds, openTasks, overdueTasks, openIssues, overdueIssues, nextEvent] =
+        await allInOrder([
+            loadRow(),
+            count('articles', clientId, publishedOnly),
+            count('library_assets', clientId, publishedOnly),
+            seesRequirements ? countWork('intakes', clientId) : 0,
+            seesRequirements ? countWork('brds', clientId) : 0,
+            seesWork ? countTasks(clientId) : 0,
+            seesWork ? countTasks(clientId, today) : 0,
+            seesIssues ? countOpenIssues(clientId) : 0,
+            seesIssues ? countOpenIssues(clientId, today) : 0,
+            seesWork ? findNextEvent(clientId, today) : null,
+        ])
     return {
         ...mapSummary(row as SummaryRow),
         website: row.website,
         notes: row.notes,
         ownerId: row.owner_id,
         createdAt: new Date(row.created_at),
-        counts: { articles, assets, intakes, brds },
+        counts: {
+            articles,
+            assets,
+            intakes,
+            brds,
+            openTasks,
+            overdue: overdueTasks + overdueIssues,
+            openIssues,
+            nextEvent,
+        },
     }
 }
 

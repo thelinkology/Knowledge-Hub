@@ -5,13 +5,16 @@ import { useTabs } from './context'
 import useCallbackRef from '../hooks/useCallbackRef'
 import type { CommonProps } from '../@types/common'
 import type { TabsValue } from './context'
-import type { ReactNode, Ref } from 'react'
+import type { FocusEventHandler, PointerEventHandler, ReactNode, Ref } from 'react'
 
 export interface TabNavProps extends CommonProps {
     disabled?: boolean
     icon?: string | ReactNode
     ref?: Ref<HTMLDivElement>
     value: TabsValue
+    /** Hover and focus: e.g. start loading a tab's code before it is chosen */
+    onPointerEnter?: PointerEventHandler<HTMLDivElement>
+    onFocus?: FocusEventHandler<HTMLDivElement>
 }
 
 const TabNav = (props: TabNavProps) => {

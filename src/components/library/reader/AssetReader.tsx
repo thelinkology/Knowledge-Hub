@@ -20,6 +20,8 @@ interface AssetReaderProps {
     products: Product[] | undefined
     /** The editor's preview: no navigation links */
     preview?: boolean
+    /** Print / Edit, on the same line as the tags */
+    actions?: ReactNode
 }
 
 /** Where the link goes ("github.com"), so people know before they open it */
@@ -31,22 +33,43 @@ const linkHost = (url: string) => {
     }
 }
 
-/** How a library asset reads: what it is, where it lives, how to use it, and its code */
-export default function AssetReader({ asset, products, preview }: AssetReaderProps) {
+/** The instructions open with their own heading ("## How to use"): then ours would say it twice */
+const opensWithHeading = (markdown: string) => /^\s*#{1,6}\s/.test(markdown)
+
+/**
+ * How a library asset reads: what it is, where it lives, how to use it, and its code. On the asset's page it sits
+ * on the grey canvas as a white card with the details card right beside it; the editor's preview stays plain.
+ */
+export default function AssetReader({ asset, products, preview, actions }: AssetReaderProps) {
     const host = asset.url ? linkHost(asset.url) : null
     const product = asset.productId ? products?.find((p) => p.id === asset.productId) : undefined
     const hasCode = asset.code.trim().length > 0
     // A reference architecture's diagram takes the column's full width; the text keeps a reading width
     const hasDiagram = asset.kind === 'reference_architecture' && asset.diagram.views.length > 0
     const prose = hasDiagram ? 'max-w-3xl' : undefined
+    const ownHeading = opensWithHeading(asset.body)
+    const card = preview
+        ? ''
+        : 'rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-gray-900 print:border-0 print:bg-transparent print:p-0 print:shadow-none'
 
     return (
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_260px]">
-            <article className={classNames('print-full min-w-0', !hasDiagram && 'max-w-3xl')}>
+        <div
+            className={classNames(
+                'grid lg:grid-cols-[minmax(0,1fr)_260px]',
+                preview ? 'gap-8' : 'mx-auto max-w-6xl gap-5 xl:gap-6',
+            )}
+        >
+            <article
+                className={classNames(
+                    'print-full min-w-0',
+                    card ? `${card} px-5 py-6 sm:px-8 md:px-10 md:py-8` : !hasDiagram && 'max-w-3xl',
+                )}
+            >
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                     <AssetKindTag kind={asset.kind} />
                     <ProductTag productId={asset.productId} products={products} />
                     {asset.status !== 'published' && <PublishStatusTag status={asset.status} />}
+                    {actions && <div className="no-print ml-auto flex items-center gap-2">{actions}</div>}
                 </div>
                 <h1 className="text-3xl leading-tight md:text-4xl">{asset.title || 'Untitled asset'}</h1>
                 {asset.summary && (
@@ -84,7 +107,7 @@ export default function AssetReader({ asset, products, preview }: AssetReaderPro
                 {hasDiagram && <AssetDiagram diagram={asset.diagram} title={asset.title} preview={preview} />}
 
                 <section className={classNames('mt-8', prose)} aria-labelledby="asset-how-to">
-                    <h2 id="asset-how-to" className="mb-3 text-xl">
+                    <h2 id="asset-how-to" className={ownHeading ? 'sr-only' : 'mb-3 text-xl'}>
                         How to use it
                     </h2>
                     {asset.body.trim() ? (
@@ -107,7 +130,12 @@ export default function AssetReader({ asset, products, preview }: AssetReaderPro
             </article>
 
             <aside aria-label="Asset details">
-                <div className="sticky top-20 rounded-2xl border border-gray-200 p-4 dark:border-gray-700">
+                <div
+                    className={classNames(
+                        'sticky top-20 p-5',
+                        card || 'rounded-2xl border border-gray-200 dark:border-gray-700',
+                    )}
+                >
                     <h2 className="mb-3 text-sm font-semibold tracking-wider text-gray-500 uppercase dark:text-gray-400">
                         Details
                     </h2>

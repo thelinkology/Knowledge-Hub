@@ -102,7 +102,8 @@ export const toastInfo = (message: ReactNode, options?: Partial<Omit<Notificatio
     )
 }
 export const toastSuccess = (message: ReactNode, options?: Partial<Omit<NotificationProps, 'type'>>) => {
-    const { duration = 10000, closable = true, ...rest } = options || {}
+    // A confirmation, not news: short enough not to pile up when several saves land in a row
+    const { duration = 4000, closable = true, ...rest } = options || {}
     return toast.push(
         <Notification type="success" duration={duration} closable={closable} {...rest}>
             {message}

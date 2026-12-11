@@ -4,7 +4,7 @@ import { asUser, createClient, createTestDb, createUser, type TestDb } from './t
 /*
  * Migrations 20261211000200_client_events (the client calendar) and 20261211000300_client_activity (the
  * client activity log): what an event may be, who reads events, and that a viewer reads only the activity
- * shared with their own clients.
+ * shared with their own clients. 20261211000700_record_client_activity: a save's entries in one call, in order.
  */
 
 let db: TestDb
@@ -156,6 +156,75 @@ describe('client activity', () => {
     it('never lets the browser write', async () => {
         await asUser(db, editor, async () => {
             await expect(record(client, 'task', 'created', false)).rejects.toThrow()
+        })
+    })
+})
+
+describe('record_client_activity', () => {
+    const recordMany = (entries: Record<string, unknown>[], actor: string | null = editor) =>
+        db.query(`select public.record_client_activity($1, $2)`, [actor, JSON.stringify(entries)])
+
+    const rowsOf = async (clientId: string) =>
+        (
+            await db.query<{
+                action: string
+                actor_id: string | null
+                subject_id: string | null
+                subject_label: string
+                details: Record<string, unknown>
+                mentions: string[]
+                shared_with_client: boolean
+            }>(
+                `select action, actor_id, subject_id, subject_label, details, mentions, shared_with_client
+                 from public.client_activity where client_id = $1 order by created_at desc`,
+                [clientId],
+            )
+        ).rows
+
+    it('writes every entry, newest last in the order given', async () => {
+        const issue = '00000000-0000-4000-8000-000000000001'
+        const base = { client_id: client, area: 'issue', subject_id: issue, subject_label: 'ISS-001' }
+        await recordMany([
+            { ...base, action: 'status_changed', details: { from: 'open', to: 'resolved' }, shared_with_client: true },
+            { ...base, action: 'labels_added', details: { labels: ['bug'] }, shared_with_client: true },
+            { ...base, action: 'assigned', details: { names: ['Ann'] }, mentions: [viewer], shared_with_client: true },
+            { ...base, action: 'changed', details: { title: 'T' } },
+        ])
+        const rows = await rowsOf(client)
+        expect(rows.map((r) => r.action)).toEqual(['changed', 'assigned', 'labels_added', 'status_changed'])
+        expect(rows.every((r) => r.actor_id === editor && r.subject_id === issue)).toBe(true)
+        expect(rows[1]).toMatchObject({ mentions: [viewer], details: { names: ['Ann'] }, shared_with_client: true })
+        expect(rows[0]).toMatchObject({ mentions: [], shared_with_client: false })
+    })
+
+    it('fills in what an entry leaves out, and keeps no actor', async () => {
+        await recordMany([{ client_id: client, area: 'task', action: 'created' }], null)
+        expect(await rowsOf(client)).toEqual([
+            {
+                action: 'created',
+                actor_id: null,
+                subject_id: null,
+                subject_label: '',
+                details: {},
+                mentions: [],
+                shared_with_client: false,
+            },
+        ])
+    })
+
+    it('writes nothing when one entry breaks a check', async () => {
+        await expect(
+            recordMany([
+                { client_id: client, area: 'task', action: 'created', subject_label: 'T-001' },
+                { client_id: client, area: 'task', action: 'Bad!', subject_label: 'T-001' },
+            ]),
+        ).rejects.toThrow()
+        expect(await rowsOf(client)).toEqual([])
+    })
+
+    it('can’t be called from the browser', async () => {
+        await asUser(db, editor, async () => {
+            await expect(recordMany([{ client_id: client, area: 'task', action: 'created' }])).rejects.toThrow()
         })
     })
 })

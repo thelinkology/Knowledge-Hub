@@ -5,6 +5,7 @@ import {
     layoutDay,
     layoutWeek,
     monthGrid,
+    nextOccurrence,
     occurrences,
     shiftAnchor,
     shortTime,
@@ -173,5 +174,34 @@ describe('shortTime', () => {
         expect(shortTime('12:30')).toBe('12:30p')
         expect(shortTime('00:00')).toBe('12a')
         expect(shortTime('15:00')).toBe('3p')
+    })
+})
+
+describe('next occurrence', () => {
+    const today = '2026-12-11'
+
+    it('picks the first event starting today or later, all day before timed on the same day', () => {
+        const items = [
+            span('past', '2026-12-01'),
+            span('later', '2026-12-20'),
+            span('timed', '2026-12-14', '2026-12-14', ['09:00', '10:00']),
+            span('allday', '2026-12-14'),
+        ]
+        expect(nextOccurrence(items, today)?.item.id).toBe('allday')
+        expect(nextOccurrence([span('today', today)], today)?.startsOn).toBe(today)
+    })
+
+    it('skips one already under way and finds a repeat’s next date', () => {
+        const ongoing = span('ongoing', '2026-12-10', '2026-12-12')
+        const weekly: RepeatingSpan = { ...span('weekly', '2026-11-02'), repeat: 'weekly', repeatUntil: '2027-03-01' }
+        const next = nextOccurrence([ongoing, weekly], today)
+        expect(next?.item.id).toBe('weekly')
+        expect(next?.startsOn).toBe('2026-12-14')
+    })
+
+    it('is null when nothing is left', () => {
+        const ended: RepeatingSpan = { ...span('ended', '2026-10-01'), repeat: 'monthly', repeatUntil: '2026-12-10' }
+        expect(nextOccurrence([ended, span('past', '2026-12-01')], today)).toBeNull()
+        expect(nextOccurrence([], today)).toBeNull()
     })
 })

@@ -1,10 +1,11 @@
 'use client'
 
-import { useRef, useState, type DragEvent } from 'react'
+import { useRef, useState, type DragEvent, type ReactNode } from 'react'
 import Button from '@/components/ui/Button'
+import Dropdown from '@/components/ui/Dropdown'
 import Tag from '@/components/ui/Tag'
 import UserAvatar from '@/components/shared/UserAvatar'
-import { AddIcon, CalendarIcon, CommentIcon } from '@/configs/icons.config'
+import { AddIcon, CalendarIcon, CommentIcon, MoreIcon, MoveRightIcon, PreviewIcon } from '@/configs/icons.config'
 import { dropIndex, taskColumns } from '@/utils/taskBoard'
 import { formatDate } from '@/utils/dates'
 import classNames from '@/utils/classNames'
@@ -24,8 +25,11 @@ interface TaskBoardProps {
     canManage: boolean
     onOpen: (task: ClientTask) => void
     onAdd: (status: TaskStatus) => void
-    /** A card dropped at `index` of `status` (0 = top), counted without the card itself */
-    onMove: (task: ClientTask, status: TaskStatus, index: number) => void
+    /**
+     * A card dropped at `index` of `status` (0 = top), counted without the card itself; `how` = dragged, or moved
+     * with the card's "…" menu (to the bottom of the column: the way without a mouse)
+     */
+    onMove: (task: ClientTask, status: TaskStatus, index: number, how: 'drag' | 'menu') => void
 }
 
 interface Dragging {
@@ -35,11 +39,58 @@ interface Dragging {
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
+/** A card's "…" menu: open it, or (editors) move it to another column without dragging */
+function TaskCardMenu({
+    task,
+    canMove,
+    onOpen,
+    onMoveTo,
+}: {
+    task: ClientTask
+    canMove: boolean
+    onOpen: () => void
+    onMoveTo: (status: TaskStatus) => void
+}) {
+    const item = (icon: ReactNode, label: string) => (
+        <span className="flex items-center gap-2">
+            <span aria-hidden className="text-lg">
+                {icon}
+            </span>
+            {label}
+        </span>
+    )
+    return (
+        <Dropdown
+            placement="bottom-end"
+            renderTitle={
+                <Button
+                    size="xs"
+                    variant="plain"
+                    icon={<MoreIcon />}
+                    aria-label={`Actions for ${task.code}`}
+                    title="Actions"
+                />
+            }
+        >
+            <Dropdown.Item eventKey="open" onClick={onOpen}>
+                {item(<PreviewIcon />, 'Open')}
+            </Dropdown.Item>
+            {canMove &&
+                TASK_STATUSES.filter((status) => status !== task.status).map((status) => (
+                    <Dropdown.Item key={status} eventKey={`move-${status}`} onClick={() => onMoveTo(status)}>
+                        {item(<MoveRightIcon />, `Move to ${taskStatusLabel[status]}`)}
+                    </Dropdown.Item>
+                ))}
+        </Dropdown>
+    )
+}
+
 function TaskCard({
     task,
     draggable,
     dragging,
     onOpen,
+    onMoveTo,
     onDragStart,
     onDragEnd,
 }: {
@@ -47,76 +98,87 @@ function TaskCard({
     draggable: boolean
     dragging: boolean
     onOpen: () => void
+    onMoveTo: (status: TaskStatus) => void
     onDragStart: (event: DragEvent) => void
     onDragEnd: () => void
 }) {
     const overdue = !!task.dueOn && task.status !== 'done' && task.dueOn < todayIso()
     const shown = task.assignees.slice(0, 4)
     return (
-        <button
-            type="button"
-            data-task-card
-            draggable={draggable}
-            onDragStart={onDragStart}
-            onDragEnd={onDragEnd}
-            onClick={onOpen}
-            aria-label={`${task.code} ${task.title}: open`}
-            className={classNames(
-                'block w-full rounded-xl border border-gray-200 bg-white p-4 text-left shadow-xs transition hover:border-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:border-gray-700 dark:bg-gray-800',
-                draggable && 'cursor-grab active:cursor-grabbing',
-                dragging && 'opacity-40',
-            )}
-        >
-            <span className="mb-1 block text-xs font-semibold text-gray-400">{task.code}</span>
-            <span className="block font-semibold text-gray-900 dark:text-gray-100">{task.title}</span>
-            <span className="mt-2 flex flex-wrap gap-1.5">
-                <Tag className={taskKindTagClass[task.kind]}>{taskKindLabel[task.kind]}</Tag>
-                {task.priority !== 'normal' && (
-                    <Tag className={taskPriorityTagClass[task.priority]}>{taskPriorityLabel[task.priority]}</Tag>
+        <div data-task-card className="relative">
+            <button
+                type="button"
+                draggable={draggable}
+                onDragStart={onDragStart}
+                onDragEnd={onDragEnd}
+                onClick={onOpen}
+                aria-label={`${task.code} ${task.title}: open`}
+                className={classNames(
+                    'block w-full rounded-xl border border-gray-200 bg-white p-4 pr-10 text-left shadow-xs transition hover:border-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:border-gray-700 dark:bg-gray-800',
+                    draggable && 'cursor-grab active:cursor-grabbing',
+                    dragging && 'opacity-40',
                 )}
-                {task.buildTag && (
-                    <Tag className="border-transparent bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                        Build {task.buildTag}
-                    </Tag>
-                )}
-            </span>
-            <span className="mt-3 flex items-center justify-between gap-2">
-                <span className="flex -space-x-2">
-                    {shown.map((a) => (
-                        <span key={a.id} title={a.name} className="rounded-full ring-2 ring-white dark:ring-gray-800">
-                            <UserAvatar userId={a.id} name={a.name} size={26} />
-                        </span>
-                    ))}
-                    {task.assignees.length > shown.length && (
-                        <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-gray-200 text-[10px] font-semibold ring-2 ring-white dark:bg-gray-600 dark:ring-gray-800">
-                            +{task.assignees.length - shown.length}
-                        </span>
+            >
+                <span className="mb-1 block text-xs font-semibold text-gray-400">{task.code}</span>
+                <span className="block font-semibold text-gray-900 dark:text-gray-100">{task.title}</span>
+                <span className="mt-2 flex flex-wrap gap-1.5">
+                    <Tag className={taskKindTagClass[task.kind]}>{taskKindLabel[task.kind]}</Tag>
+                    {task.priority !== 'normal' && (
+                        <Tag className={taskPriorityTagClass[task.priority]}>{taskPriorityLabel[task.priority]}</Tag>
+                    )}
+                    {task.buildTag && (
+                        <Tag className="border-transparent bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                            Build {task.buildTag}
+                        </Tag>
                     )}
                 </span>
-                <span className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
-                    {task.dueOn && (
-                        <span className={classNames('flex items-center gap-1', overdue && 'font-semibold text-error')}>
-                            <CalendarIcon aria-hidden />
-                            {formatDate(task.dueOn)}
-                            {overdue && <span className="sr-only">(overdue)</span>}
-                        </span>
-                    )}
-                    {task.commentCount > 0 && (
-                        <span className="flex items-center gap-1">
-                            <CommentIcon aria-hidden />
-                            {task.commentCount}
-                            <span className="sr-only">comments</span>
-                        </span>
-                    )}
+                <span className="mt-3 flex items-center justify-between gap-2">
+                    <span className="flex -space-x-2">
+                        {shown.map((a) => (
+                            <span
+                                key={a.id}
+                                title={a.name}
+                                className="rounded-full ring-2 ring-white dark:ring-gray-800"
+                            >
+                                <UserAvatar userId={a.id} name={a.name} size={26} />
+                            </span>
+                        ))}
+                        {task.assignees.length > shown.length && (
+                            <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-gray-200 text-[10px] font-semibold ring-2 ring-white dark:bg-gray-600 dark:ring-gray-800">
+                                +{task.assignees.length - shown.length}
+                            </span>
+                        )}
+                    </span>
+                    <span className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                        {task.dueOn && (
+                            <span
+                                className={classNames('flex items-center gap-1', overdue && 'font-semibold text-error')}
+                            >
+                                <CalendarIcon aria-hidden />
+                                {formatDate(task.dueOn)}
+                                {overdue && <span className="sr-only">(overdue)</span>}
+                            </span>
+                        )}
+                        {task.commentCount > 0 && (
+                            <span className="flex items-center gap-1">
+                                <CommentIcon aria-hidden />
+                                {task.commentCount}
+                                <span className="sr-only">comments</span>
+                            </span>
+                        )}
+                    </span>
                 </span>
+            </button>
+            <span className="absolute top-2 right-2">
+                <TaskCardMenu task={task} canMove={draggable} onOpen={onOpen} onMoveTo={onMoveTo} />
             </span>
-        </button>
+        </div>
     )
 }
 
 /**
  * The four columns of a client's tasks. Cards are dragged within and between columns (the drop line shows
- * where); without a mouse, open a card and change its Status.
+ * where); without a mouse, a card's "…" menu moves it to the bottom of another column.
  */
 export default function TaskBoard({ tasks, canManage, onOpen, onAdd, onMove }: TaskBoardProps) {
     const columns = taskColumns(tasks)
@@ -149,7 +211,7 @@ export default function TaskBoard({ tasks, canManage, onOpen, onAdd, onMove }: T
         const unchanged = dragging.task.status === status && dragging.index === index
         setDragging(null)
         setOver(null)
-        if (!unchanged) onMove(dragging.task, status, index)
+        if (!unchanged) onMove(dragging.task, status, index, 'drag')
     }
 
     return (
@@ -205,6 +267,7 @@ export default function TaskBoard({ tasks, canManage, onOpen, onAdd, onMove }: T
                                         draggable={canManage}
                                         dragging={dragging?.task.id === task.id}
                                         onOpen={() => onOpen(task)}
+                                        onMoveTo={(to) => onMove(task, to, columns[to].length, 'menu')}
                                         onDragStart={(event) => {
                                             event.dataTransfer.effectAllowed = 'move'
                                             event.dataTransfer.setData('text/plain', task.code)

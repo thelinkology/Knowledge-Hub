@@ -90,6 +90,31 @@ const escapeAlt = (text: string) => text.replace(/[[\]]/g, '').trim()
 /** Images uploaded to a course are served (after an access check) from here */
 export const getMediaUrl = (mediaId: string) => `/api/media/${mediaId}`
 
+/**
+ * Whether an image source is served by this app (a same-origin path such as `/api/media/…`) or inline (`data:`).
+ * Text from outside the team (a client's issue, a Chat answer shaped by documents it read) shows any other image
+ * as a link: loading it would tell its server who opened the page, and the address can carry data away.
+ */
+export function isInternalImage(src: string): boolean {
+    const value = src.trim()
+    if (/^data:image\/(png|jpe?g|gif|webp);/i.test(value)) return true
+    if (!value.startsWith('/') || value.startsWith('//') || /[\\\s]/.test(value)) return false
+    try {
+        return new URL(value, 'https://internal.invalid').origin === 'https://internal.invalid'
+    } catch {
+        return false
+    }
+}
+
+/** The host an outside image would load from, shown in place of the image */
+export function imageHost(src: string): string {
+    try {
+        return new URL(src).host || src
+    } catch {
+        return src
+    }
+}
+
 /** Rough reading time for lesson Markdown (200 words a minute; videos not counted) */
 export function readingStats(markdown: string) {
     const text = markdown

@@ -17,7 +17,7 @@ import Switcher from '@/components/ui/Switcher'
 import AvatarStack from '@/components/shared/AvatarStack'
 import EmptyState from '@/components/shared/EmptyState'
 import GanttTaskCard from './GanttTaskCard'
-import { ExpandIcon, FitViewIcon, GanttIcon, WarningIcon } from '@/configs/icons.config'
+import { CheckIcon, ExpandIcon, FitViewIcon, GanttIcon, WarningIcon } from '@/configs/icons.config'
 import { addDays, daysBetween } from '@/utils/calendar'
 import {
     datesAfterDrag,
@@ -36,7 +36,7 @@ import {
 import { formatDate } from '@/utils/dates'
 import classNames from '@/utils/classNames'
 import { workStageBarClass } from '@/@types/workload/Workload'
-import { TASK_STATUSES, taskStatusLabel, type ClientTask, type TaskStatus } from '@/@types/tasks/ClientTask'
+import { TASK_STATUSES, taskStatusLabel, type ClientTask } from '@/@types/tasks/ClientTask'
 
 interface TaskGanttProps {
     tasks: ClientTask[]
@@ -57,14 +57,6 @@ const ZOOMS: { value: GanttZoom; label: string }[] = [
     { value: 'month', label: 'Month' },
     { value: 'quarter', label: 'Quarter' },
 ]
-
-/** The bar's fill: a soft tint of the status colour, with a solid edge */
-const barTint: Record<TaskStatus, string> = {
-    todo: 'bg-gray-100 border-gray-300 dark:bg-gray-700 dark:border-gray-500',
-    in_progress: 'bg-primary-subtle border-primary',
-    in_review: 'bg-warning-subtle border-warning',
-    done: 'bg-success-subtle border-success',
-}
 
 interface Drag {
     taskId: string
@@ -90,6 +82,8 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
     const [unscheduledOpen, setUnscheduledOpen] = useState(true)
     const [selected, setSelected] = useState<{ taskId: string; anchor: DOMRect } | null>(null)
     const [drag, setDrag] = useState<Drag | null>(null)
+    /** The row under the pointer, lit on both sides so a bar is easy to match to its task */
+    const [hovered, setHovered] = useState<string | null>(null)
     const dragRef = useRef<Drag | null>(null)
     const dayWidth = GANTT_DAY_WIDTH[zoom]
 
@@ -267,13 +261,16 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
                         <li key={status} className="flex items-center gap-1.5">
                             <span
                                 aria-hidden
-                                className={classNames('h-2.5 w-2.5 rounded-sm', workStageBarClass[status])}
+                                className={classNames('gantt-bar h-2.5 w-4 rounded-full', `gantt-bar-${status}`)}
                             />
                             {taskStatusLabel[status]}
                         </li>
                     ))}
                     <li className="flex items-center gap-1.5">
-                        <span aria-hidden className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-gray-500" />
+                        <span
+                            aria-hidden
+                            className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-gray-500 dark:bg-gray-400"
+                        />
                         Due date only
                     </li>
                 </ul>
@@ -319,6 +316,8 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
                                     task={row.task}
                                     today={today}
                                     selected={selected?.taskId === row.task.id}
+                                    hovered={hovered === row.task.id}
+                                    onHover={(on) => setHovered(on ? row.task.id : null)}
                                     onSelect={(anchor) => setSelected({ taskId: row.task.id, anchor })}
                                 />
                             ),
@@ -400,11 +399,15 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
                                 <div
                                     key={row.task.id}
                                     className={classNames(
-                                        'group/row relative border-b border-gray-100 dark:border-gray-800',
-                                        selected?.taskId === row.task.id && 'bg-primary-subtle',
+                                        'group/row relative border-b border-gray-100 transition-colors dark:border-gray-800',
+                                        selected?.taskId === row.task.id
+                                            ? 'bg-primary-subtle'
+                                            : hovered === row.task.id && 'bg-gray-50 dark:bg-gray-800/40',
                                         !row.span && canManage && 'cursor-copy',
                                     )}
                                     style={{ height: ROW }}
+                                    onPointerEnter={() => setHovered(row.task.id)}
+                                    onPointerLeave={() => setHovered(null)}
                                     onClick={!row.span ? (event) => scheduleAt(event, row.task) : undefined}
                                     title={!row.span && canManage ? 'Click to schedule it from this day' : undefined}
                                 >
@@ -469,21 +472,27 @@ function TaskListRow({
     task,
     today,
     selected,
+    hovered,
+    onHover,
     onSelect,
 }: {
     task: ClientTask
     today: string
     selected: boolean
+    hovered: boolean
+    onHover: (on: boolean) => void
     onSelect: (anchor: DOMRect) => void
 }) {
     const overdue = task.status !== 'done' && !!task.dueOn && task.dueOn < today
     return (
         <div
             className={classNames(
-                'grid grid-cols-[1fr_76px_76px] items-center border-b border-gray-100 px-4 text-sm dark:border-gray-800',
-                selected && 'bg-primary-subtle',
+                'grid grid-cols-[1fr_76px_76px] items-center border-b border-gray-100 px-4 text-sm transition-colors dark:border-gray-800',
+                selected ? 'bg-primary-subtle' : hovered && 'bg-gray-50 dark:bg-gray-800/40',
             )}
             style={{ height: ROW }}
+            onPointerEnter={() => onHover(true)}
+            onPointerLeave={() => onHover(false)}
         >
             <button
                 type="button"
@@ -537,7 +546,13 @@ interface GanttBarProps {
     onKeyOpen: (anchor: DOMRect) => void
 }
 
-/** One task on the timeline: a tinted bar (how far through its window today is, shaded in) or a diamond */
+/** Wide enough to carry the task's name inside the bar */
+const TITLE_INSIDE = 132
+
+/**
+ * One task on the timeline: a solid bar in its status colour (a thin line along the bottom shows how far through
+ * its window today is) or, with only a due date, a diamond. An overdue task trails a dashed red line to today.
+ */
 function GanttBar({
     task,
     span,
@@ -555,11 +570,15 @@ function GanttBar({
     const left = daysBetween(rangeStart, span.start) * dayWidth
     const barWidth = spanDays(span) * dayWidth
     const done = task.status === 'done'
-    const overdue = !done && !!task.dueOn && task.dueOn < today
+    const overdue = !done && span.end < today
+    const daysLate = overdue ? daysBetween(span.end, today) : 0
     const progress = scheduleProgress(span, today, done)
+    const titleInside = !span.milestone && barWidth >= TITLE_INSIDE
+    const end = span.milestone ? left + dayWidth / 2 + 10 : left + barWidth
+    const todayCentre = daysBetween(rangeStart, today) * dayWidth + dayWidth / 2
     const label = `${task.code} ${task.title}, ${taskStatusLabel[task.status]}, ${
         span.milestone ? `due ${formatDate(span.end)}` : `${formatDate(span.start)} to ${formatDate(span.end)}`
-    }`
+    }${overdue ? `, ${daysLate} ${daysLate === 1 ? 'day' : 'days'} overdue` : ''}`
     const handlers = {
         onPointerMove,
         onPointerUp,
@@ -570,19 +589,29 @@ function GanttBar({
             }
         },
     }
+    const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 
     return (
         <>
+            {overdue && !dragging && (
+                <span
+                    aria-hidden
+                    className="gantt-slip pointer-events-none absolute top-1/2 h-0.5 -translate-y-1/2"
+                    style={{ left: end, width: Math.max(todayCentre - end, 0) }}
+                />
+            )}
+
             {span.milestone ? (
                 <button
                     type="button"
                     aria-label={label}
                     title={label}
                     className={classNames(
-                        'absolute top-1/2 z-[1] h-4 w-4 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[3px] shadow-sm ring-2 ring-white transition-transform hover:scale-125 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:ring-gray-900',
-                        overdue ? 'bg-error' : workStageBarClass[task.status],
+                        'gantt-bar gantt-bar-enter absolute top-1/2 z-[1] -mt-2 h-4 w-4 -translate-x-1/2 rotate-45 rounded-[4px]',
+                        `gantt-bar-${task.status}`,
+                        focusRing,
                         canManage ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
-                        (selected || dragging) && 'scale-125',
+                        (selected || dragging) && 'ring-2 ring-primary ring-offset-2 dark:ring-offset-gray-900',
                     )}
                     style={{ left: left + dayWidth / 2 }}
                     onPointerDown={(event) => onPointerDown(event, 'move')}
@@ -595,63 +624,70 @@ function GanttBar({
                     aria-label={label}
                     title={label}
                     className={classNames(
-                        'group/bar absolute top-2 bottom-2 z-[1] overflow-hidden rounded-lg border border-l-4 shadow-xs transition-shadow select-none hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                        barTint[task.status],
-                        overdue && 'border-error',
+                        'gantt-bar group/bar absolute top-1/2 z-[1] -mt-3.5 h-7 overflow-hidden rounded-lg select-none',
+                        `gantt-bar-${task.status}`,
+                        !dragging && 'gantt-bar-enter',
+                        focusRing,
                         canManage ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
-                        dragging && 'opacity-90 shadow-lg ring-2 ring-primary',
-                        selected && 'ring-2 ring-primary',
+                        dragging && 'z-[2] shadow-lg',
+                        (selected || dragging) && 'ring-2 ring-primary ring-offset-2 dark:ring-offset-gray-900',
                     )}
-                    style={{ left: left + 1, width: Math.max(barWidth - 2, 8) }}
+                    style={{ left: left + 1, width: Math.max(barWidth - 2, 10) }}
                     onPointerDown={(event) => onPointerDown(event, 'move')}
                     {...handlers}
                 >
-                    {/* How much of the task's window has gone by */}
-                    <span
-                        aria-hidden
-                        className={classNames(
-                            'absolute inset-y-0 left-0 opacity-25',
-                            overdue ? 'bg-error' : workStageBarClass[task.status],
+                    <span className="relative flex h-full items-center gap-1.5 px-2.5 text-xs font-semibold">
+                        {done && <CheckIcon aria-hidden className="shrink-0 text-sm" />}
+                        {titleInside ? (
+                            <span className="truncate">{task.title}</span>
+                        ) : (
+                            barWidth >= 48 && !done && <span className="tabular-nums">{spanDays(span)}d</span>
                         )}
-                        style={{ width: `${progress * 100}%` }}
-                    />
-                    {barWidth > 90 && (
-                        <span className="relative flex h-full items-center truncate px-2 text-xs font-semibold text-gray-800 dark:text-gray-100">
-                            {spanDays(span)}d
-                        </span>
+                    </span>
+                    {!done && progress > 0 && (
+                        <span
+                            aria-hidden
+                            className="gantt-bar-elapsed absolute bottom-[3px] left-1.5 h-[2px] rounded-full"
+                            style={{ width: `calc((100% - 12px) * ${progress})` }}
+                        />
                     )}
                     {canManage && (
                         <>
                             <span
                                 aria-hidden
-                                className="absolute inset-y-0 left-0 w-2 cursor-ew-resize opacity-0 group-hover/bar:opacity-100"
+                                className="absolute inset-y-0 left-0 w-2.5 cursor-ew-resize opacity-0 transition-opacity group-hover/bar:opacity-100"
                                 onPointerDown={(event) => onPointerDown(event, 'start')}
                             >
-                                <span className="absolute inset-y-1.5 left-0.5 w-1 rounded-full bg-gray-400" />
+                                <span className="absolute inset-y-2 left-1 w-[3px] rounded-full bg-white/80" />
                             </span>
                             <span
                                 aria-hidden
-                                className="absolute inset-y-0 right-0 w-2 cursor-ew-resize opacity-0 group-hover/bar:opacity-100"
+                                className="absolute inset-y-0 right-0 w-2.5 cursor-ew-resize opacity-0 transition-opacity group-hover/bar:opacity-100"
                                 onPointerDown={(event) => onPointerDown(event, 'end')}
                             >
-                                <span className="absolute inset-y-1.5 right-0.5 w-1 rounded-full bg-gray-400" />
+                                <span className="absolute inset-y-2 right-1 w-[3px] rounded-full bg-white/80" />
                             </span>
                         </>
                     )}
                 </div>
             )}
 
-            {/* Beside the bar: who's on it and its name */}
+            {/* Beside the bar (or the slip to today): who's on it, its name when the bar is too short, how late */}
             <span
                 className="pointer-events-none absolute top-1/2 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap"
-                style={{ left: left + (span.milestone ? dayWidth / 2 + 14 : barWidth + 8) }}
+                style={{ left: (overdue && !dragging ? Math.max(end, todayCentre) : end) + 8 }}
             >
                 {task.assignees.length > 0 && <AvatarStack people={task.assignees} max={3} size={22} />}
-                <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
-                    {task.code} {task.title}
-                </span>
+                {!titleInside && (
+                    <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">{task.title}</span>
+                )}
+                {overdue && !dragging && (
+                    <span className="rounded-full bg-error-subtle px-2 py-0.5 text-[11px] font-bold text-error">
+                        {daysLate}d late
+                    </span>
+                )}
                 {dragging && (
-                    <span className="rounded-md bg-gray-900 px-1.5 py-0.5 text-[11px] font-semibold text-white dark:bg-gray-100 dark:text-gray-900">
+                    <span className="rounded-md bg-gray-900 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-md dark:bg-gray-100 dark:text-gray-900">
                         {span.milestone ? formatDate(span.end) : `${formatDate(span.start)} → ${formatDate(span.end)}`}
                     </span>
                 )}

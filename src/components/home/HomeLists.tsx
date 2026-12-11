@@ -21,10 +21,12 @@ import type { ReactNode } from 'react'
 interface HomeListsProps {
     overview: HomeOverview
     products: Product[] | undefined
+    /** "Updates for you", at the top of the side column */
+    updates?: ReactNode
 }
 
-/** Recent articles (main column); quick actions, recent clients and recent BRDs (side column) */
-export default function HomeLists({ overview, products }: HomeListsProps) {
+/** Recent articles (main column); updates for you, quick actions, recent clients and recent BRDs (side column) */
+export default function HomeLists({ overview, products, updates }: HomeListsProps) {
     const { can } = useSession()
     const canManageKnowledge = can('knowledge.manage')
     const canManageClients = can('clients.manage')
@@ -32,7 +34,7 @@ export default function HomeLists({ overview, products }: HomeListsProps) {
     const seesClients = can('clients.read')
     const hasQuickActions = canManageKnowledge || canManageClients || canManageRequirements
     // Viewers have no side column (no clients or delivery work): the articles take the full width
-    const hasAside = hasQuickActions || seesClients || canManageRequirements
+    const hasAside = !!updates || hasQuickActions || seesClients || canManageRequirements
 
     return (
         <div className={hasAside ? 'grid gap-6 lg:grid-cols-3' : ''}>
@@ -73,6 +75,7 @@ export default function HomeLists({ overview, products }: HomeListsProps) {
 
             {hasAside && (
                 <aside className="min-w-0 space-y-6" aria-label="Clients and delivery">
+                    {updates}
                     {hasQuickActions && (
                         <Card header={{ content: <h2 className="text-base font-semibold">Quick actions</h2> }}>
                             <ul className="space-y-2">

@@ -2067,6 +2067,23 @@ export type Database = {
         }
         Views: { [_ in never]: never }
         Functions: {
+            activity_for_person: {
+                Args: { p_user_id: string; p_client_ids: string[]; p_limit: number }
+                Returns: {
+                    id: string
+                    client_id: string
+                    client_name: string
+                    area: Database['public']['Enums']['activity_area']
+                    action: string
+                    subject_id: string
+                    subject_label: string
+                    details: Json
+                    mentions: string[]
+                    actor_id: string
+                    actor_name: string
+                    created_at: string
+                }[]
+            }
             add_client_file_version: {
                 Args: {
                     p_client_id: string
@@ -2129,6 +2146,10 @@ export type Database = {
                     p_index: number
                     p_moved_by: string
                 }
+                Returns: unknown
+            }
+            record_client_activity: {
+                Args: { p_actor_id: string; p_entries: Json }
                 Returns: unknown
             }
             replace_kb_files: {

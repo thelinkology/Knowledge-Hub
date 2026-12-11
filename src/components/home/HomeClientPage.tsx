@@ -9,6 +9,8 @@ import KnowledgeSearchBox from '@/components/knowledge/browse/KnowledgeSearchBox
 import ProductCards from '@/components/knowledge/browse/ProductCards'
 import HomeLists from './HomeLists'
 import HomeHeroBackdrop from './HomeHeroBackdrop'
+import HomeOpenIssuesCard from './HomeOpenIssuesCard'
+import HomeUpdatesCard from './HomeUpdatesCard'
 import navigationIcon, { EditIcon } from '@/configs/icons.config'
 import {
     clientsPath,
@@ -35,6 +37,8 @@ export default function HomeClientPage() {
     const refresh = useHomeStore((s) => s.refresh)
     const products = useProductsStore((s) => s.data)
     const firstName = user?.name.trim().split(/\s+/)[0]
+    // A client's people (the issue log, not the client pages): their open issues and updates come first
+    const clientUser = can('issues.use') && !can('clients.manage')
 
     const search = (q: string) => router.push(q ? getKnowledgeSearchPath(q) : knowledgePath)
 
@@ -115,6 +119,13 @@ export default function HomeClientPage() {
                         )}
                     </section>
 
+                    {clientUser && (
+                        <div className="grid gap-6 lg:grid-cols-3">
+                            <HomeOpenIssuesCard className="min-w-0 lg:col-span-2" />
+                            <HomeUpdatesCard className="min-w-0" />
+                        </div>
+                    )}
+
                     {products && products.some((p) => p.active) && (
                         <section aria-labelledby="home-products-heading">
                             <div className="mb-3 flex items-baseline justify-between gap-2">
@@ -129,7 +140,11 @@ export default function HomeClientPage() {
                         </section>
                     )}
 
-                    <HomeLists overview={data} products={products} />
+                    <HomeLists
+                        overview={data}
+                        products={products}
+                        updates={clientUser || !can('issues.use') ? undefined : <HomeUpdatesCard />}
+                    />
                 </div>
             )}
         </>

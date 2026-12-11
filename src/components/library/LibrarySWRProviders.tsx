@@ -5,16 +5,26 @@ import { useSWRClients } from '@/services/clients'
 import { useClientOptionsStore, useDiagramComponentsStore, useLibraryStore } from '@/stores/LibraryStores'
 import useSyncResource from '@/utils/hooks/useSyncResource'
 import type { ProviderProps } from '@/@types/common'
+import type { AssetSummary } from '@/@types/library/Asset'
 import type { DiagramComponent } from '@/@types/library/DiagramComponent'
 
+interface LibrarySWRProviderProps extends ProviderProps {
+    /** Server-rendered first load: every asset, unfiltered (used only while the search and filters are empty) */
+    assets?: AssetSummary[]
+}
+
 /** Assets matching the library's search / client / product filters → useLibraryStore (kind is filtered in the browser) */
-export function LibrarySWRProvider({ children }: ProviderProps) {
+export function LibrarySWRProvider({ assets, children }: LibrarySWRProviderProps) {
     const query = useLibraryStore((s) => s.query)
-    const swr = useSWRAssets({
-        q: query.q || undefined,
-        clientId: query.clientId ?? undefined,
-        productId: query.productId ?? undefined,
-    })
+    const unfiltered = !query.q && !query.clientId && !query.productId
+    const swr = useSWRAssets(
+        {
+            q: query.q || undefined,
+            clientId: query.clientId ?? undefined,
+            productId: query.productId ?? undefined,
+        },
+        { fallbackData: unfiltered ? assets : undefined },
+    )
     const setData = useLibraryStore((s) => s.setData)
     const setLoading = useLibraryStore((s) => s.setLoading)
     const setError = useLibraryStore((s) => s.setError)

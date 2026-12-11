@@ -62,7 +62,14 @@ const Notification = (props: NotificationProps) => {
     }
 
     return (
-        <div ref={ref} {...rest} className={notificationClass} style={{ width: width, ...style }}>
+        <div
+            ref={ref}
+            // Screen readers hear it too: errors and warnings at once, the rest when they are free
+            role={type === 'danger' || type === 'warning' ? 'alert' : 'status'}
+            {...rest}
+            className={notificationClass}
+            style={{ width: width, ...style }}
+        >
             <div className={classNames('notification-content', !children && 'no-child')}>
                 {type && !customIcon ? (
                     <div className="mr-3 mt-0.5">

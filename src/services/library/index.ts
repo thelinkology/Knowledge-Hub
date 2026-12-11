@@ -1,6 +1,7 @@
 import useSWR, { type SWRConfiguration } from 'swr'
 import api from '@/services/api'
 import { tryParseDate } from '@/utils/parse'
+import useServerFirstLoad from '@/utils/hooks/useServerFirstLoad'
 import type {
     Asset,
     AssetsQuery,
@@ -41,7 +42,10 @@ export const apiGetAssets = async (query: Partial<AssetsQuery>) =>
     (await api.fetchJson<AssetSummary[]>({ method: 'get', url: getAssetsUrl(query) })).map(ensureAssetSummary)
 
 export const useSWRAssets = (query: Partial<AssetsQuery> | null, config?: SWRConfiguration<AssetSummary[]>) =>
-    useSWR(query ? getAssetsUrl(query) : null, () => apiGetAssets(query!), { keepPreviousData: true, ...config })
+    useSWR(query ? getAssetsUrl(query) : null, () => apiGetAssets(query!), {
+        keepPreviousData: true,
+        ...useServerFirstLoad(query ? getAssetsUrl(query) : null, config),
+    })
 
 export const getAssetUrl = (assetId: string) => `/assets/${assetId}`
 

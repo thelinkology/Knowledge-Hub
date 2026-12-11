@@ -6,20 +6,31 @@ import { useClientsStore, useClientStore } from '@/stores/AppStores'
 import { useClientsQueryStore, usePeopleStore } from '@/stores/LibraryStores'
 import useSession from '@/utils/hooks/useSession'
 import useSyncResource from '@/utils/hooks/useSyncResource'
-import type { Client } from '@/@types/clients/Client'
+import type { Client, ClientSummary } from '@/@types/clients/Client'
+import type { Product } from '@/@types/products/Product'
 import type { ProviderProps } from '@/@types/common'
 
+interface ClientsSWRProviderProps extends ProviderProps {
+    /** Server-rendered first load: every client, unfiltered (used only while the search and status are empty) */
+    clients?: ClientSummary[]
+    products?: Product[]
+}
+
 /** Clients matching the list's search / status → useClientsStore; products and people for tags and pickers */
-export function ClientsSWRProvider({ children }: ProviderProps) {
+export function ClientsSWRProvider({ clients, products, children }: ClientsSWRProviderProps) {
     const query = useClientsQueryStore((s) => s.query)
-    const swr = useSWRClients({ q: query.q || undefined, status: query.status ?? undefined })
+    const unfiltered = !query.q && !query.status
+    const swr = useSWRClients(
+        { q: query.q || undefined, status: query.status ?? undefined },
+        { fallbackData: unfiltered ? clients : undefined },
+    )
     const setData = useClientsStore((s) => s.setData)
     const setLoading = useClientsStore((s) => s.setLoading)
     const setError = useClientsStore((s) => s.setError)
     const setRefresh = useClientsStore((s) => s.setRefresh)
     useSyncResource(swr, { setData, setLoading, setError, setRefresh })
     return (
-        <ProductsSWRProvider>
+        <ProductsSWRProvider products={products}>
             <PeopleSWRProvider>{children}</PeopleSWRProvider>
         </ProductsSWRProvider>
     )
@@ -29,10 +40,11 @@ interface ClientSWRProviderProps extends ProviderProps {
     clientId: string
     /** Server-rendered first load */
     client?: Client
+    products?: Product[]
 }
 
 /** One client → useClientStore(clientId); products and people for tags and pickers */
-export function ClientSWRProvider({ clientId, client, children }: ClientSWRProviderProps) {
+export function ClientSWRProvider({ clientId, client, products, children }: ClientSWRProviderProps) {
     const swr = useSWRClient(clientId, { fallbackData: client })
     const setData = useClientStore(clientId, (s) => s.setData)
     const setLoading = useClientStore(clientId, (s) => s.setLoading)
@@ -40,7 +52,7 @@ export function ClientSWRProvider({ clientId, client, children }: ClientSWRProvi
     const setRefresh = useClientStore(clientId, (s) => s.setRefresh)
     useSyncResource(swr, { setData, setLoading, setError, setRefresh })
     return (
-        <ProductsSWRProvider>
+        <ProductsSWRProvider products={products}>
             <PeopleSWRProvider>{children}</PeopleSWRProvider>
         </ProductsSWRProvider>
     )

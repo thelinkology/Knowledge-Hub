@@ -90,12 +90,14 @@ interface ClientSectionNavProps {
     onSelect: (tab: ClientTab) => void
     /** Only Overview can be chosen (the edit form is open) */
     disabled?: boolean
+    /** The pointer or focus is on a section (or a group, for its first): start loading its code */
+    onPreload?: (tab: ClientTab) => void
 }
 
 /**
  * Two rows: the groups, then the open group's sections as pills. Choosing a group opens its first section.
  */
-export default function ClientSectionNav({ groups, tab, onSelect, disabled }: ClientSectionNavProps) {
+export default function ClientSectionNav({ groups, tab, onSelect, disabled, onPreload }: ClientSectionNavProps) {
     const group = groups.find((g) => g.sections.some((s) => s.tab === tab)) ?? groups[0]
 
     return (
@@ -114,6 +116,8 @@ export default function ClientSectionNav({ groups, tab, onSelect, disabled }: Cl
                             value={g.key}
                             icon={g.icon}
                             disabled={disabled && g.key !== 'overview'}
+                            onPointerEnter={() => onPreload?.(g.sections[0].tab)}
+                            onFocus={() => onPreload?.(g.sections[0].tab)}
                         >
                             {g.label}
                         </Tabs.TabNav>
@@ -131,6 +135,8 @@ export default function ClientSectionNav({ groups, tab, onSelect, disabled }: Cl
                                     icon={s.icon}
                                     disabled={disabled}
                                     className="mr-0 px-4 py-1.5 text-sm"
+                                    onPointerEnter={() => onPreload?.(s.tab)}
+                                    onFocus={() => onPreload?.(s.tab)}
                                 >
                                     {s.label}
                                 </Tabs.TabNav>

@@ -104,7 +104,6 @@ export default function GanttTaskCard({ task, span, today, anchor, canManage, on
                 place && 'animate-rise-in',
             )}
         >
-            <div className={classNames('h-1.5', workStageBarClass[task.status])} aria-hidden />
             <div className="p-4">
                 <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">

@@ -14,9 +14,11 @@ import { calendarOccurrences, type CalendarOccurrence } from '@/components/clien
 import { AddIcon, NextIcon, PrevIcon } from '@/configs/icons.config'
 import { getClientPath, getIssuePath } from '@/configs/app.config'
 import { useSWRClientCalendar } from '@/services/events'
+import { getClientState } from '@/stores/AppStores'
 import { dateKey, shiftAnchor, viewRange, viewTitle, weekOf, type CalendarView } from '@/utils/calendar'
 import { tryGetErrorMessage } from '@/utils/errors'
 import useSession from '@/utils/hooks/useSession'
+import useUrlChoice from '@/utils/hooks/useUrlChoice'
 import classNames from '@/utils/classNames'
 import {
     EVENT_KINDS,
@@ -30,6 +32,8 @@ interface ClientCalendarTabProps {
     clientId: string
 }
 
+const VIEW_CHOICES: readonly CalendarView[] = ['month', 'week', 'day']
+
 const VIEWS: { value: CalendarView; label: string }[] = [
     { value: 'month', label: 'Month' },
     { value: 'week', label: 'Week' },
@@ -42,14 +46,14 @@ type Editing = { event: ClientEvent } | { start: { day: string; hour?: number } 
 /**
  * The client page's "Calendar" tab: the client's meetings, workshops, milestones and go-lives, with the due dates
  * of its tasks and issues, by month, week or day. Opening an event edits it; opening a due date goes to the task
- * board or the issue.
+ * board or the issue. The view (month / week / day) lives in the URL: `?cal=week`.
  */
 export default function ClientCalendarTab({ clientId }: ClientCalendarTabProps) {
     const router = useRouter()
     const { can } = useSession()
     const canManage = can('clients.manage')
     const today = dateKey(new Date())
-    const [view, setView] = useState<CalendarView>('month')
+    const [view, setView] = useUrlChoice<CalendarView>('cal', VIEW_CHOICES, 'month')
     const [anchor, setAnchor] = useState(today)
     const [editing, setEditing] = useState<Editing>(null)
     const calendar = useSWRClientCalendar(clientId, { keepPreviousData: true })
@@ -185,7 +189,11 @@ export default function ClientCalendarTab({ clientId }: ClientCalendarTabProps) 
                     start={'start' in editing ? editing.start : undefined}
                     canManage={canManage}
                     onClose={() => setEditing(null)}
-                    onChanged={() => void calendar.mutate()}
+                    onChanged={() => {
+                        void calendar.mutate()
+                        // The client's "Next event" tile
+                        void getClientState(clientId).refresh()
+                    }}
                 />
             )}
         </Card>

@@ -3,6 +3,11 @@
         @apply font-bold outline-hidden whitespace-nowrap content-center;
     }
 
+    /* The base focus ring is hidden above, so keyboard users get it back here */
+    .button:focus-visible {
+        @apply outline-2 outline-offset-2 outline-primary;
+    }
+
     .button-press-feedback {
         @apply transition-transform active:scale-[0.98];
     }

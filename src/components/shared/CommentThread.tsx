@@ -28,12 +28,14 @@ import classNames from '@/utils/classNames'
 import useSession from '@/utils/hooks/useSession'
 import type { MentionPerson } from '@/utils/mentions'
 
-/** A file sent with a comment; `href` opens it (an image is also shown from it) */
+/** A file sent with a comment; `href` downloads it (and shows an image when there is no `previewUrl`) */
 export interface ThreadFile {
     id: string
     fileName: string
     sizeBytes: number
     href: string
+    /** A direct link that shows an image (thumbnail and large view); `href` is used if it fails */
+    previewUrl?: string | null
 }
 
 export interface ThreadComment {
@@ -394,9 +396,8 @@ export default function CommentThread({
                                 <DownloadIcon aria-hidden /> Download
                             </a>
                         </div>
-                        <img
-                            src={viewing.href}
-                            alt={viewing.fileName}
+                        <FileImage
+                            file={viewing}
                             className="mx-auto max-h-[75vh] max-w-full rounded-xl object-contain"
                         />
                     </div>
@@ -432,9 +433,8 @@ function SentFiles({ files, onView }: { files: ThreadFile[]; onView: (file: Thre
                             aria-label={`Open ${file.fileName}`}
                             className="block overflow-hidden rounded-lg border border-gray-200 transition hover:border-primary focus-visible:outline-2 focus-visible:outline-primary dark:border-gray-700"
                         >
-                            <img
-                                src={file.href}
-                                alt={file.fileName}
+                            <FileImage
+                                file={file}
                                 loading="lazy"
                                 className="h-32 max-w-[16rem] bg-gray-50 object-contain dark:bg-gray-800"
                             />
@@ -458,5 +458,22 @@ function SentFiles({ files, onView }: { files: ThreadFile[]; onView: (file: Thre
                 ),
             )}
         </ul>
+    )
+}
+
+/** An image file, from its preview link when it has one (falling back to the download link if that fails) */
+function FileImage({ file, className, loading }: { file: ThreadFile; className: string; loading?: 'lazy' }) {
+    const [failed, setFailed] = useState<string | null>(null)
+    const src = file.previewUrl && failed !== file.previewUrl ? file.previewUrl : file.href
+    return (
+        <img
+            src={src}
+            alt={file.fileName}
+            loading={loading}
+            onError={() => {
+                if (src !== file.href) setFailed(src)
+            }}
+            className={className}
+        />
     )
 }

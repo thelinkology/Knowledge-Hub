@@ -57,6 +57,8 @@ export interface ActivityDetails {
 export interface ActivityEntry {
     id: string
     clientId: string
+    /** The client's name, where entries from several clients are listed together (Home's "Updates for you") */
+    clientName?: string
     area: ActivityArea
     action: ActivityAction
     /** The task / issue / decision / event / file id (it may have been deleted since) */
@@ -94,3 +96,6 @@ export interface ActivityPage {
 }
 
 export const ACTIVITY_PAGE_SIZE = 50
+
+/** Home's "Updates for you": the latest entries that concern the signed-in person (GET /api/me/activity) */
+export const MY_UPDATES_LIMIT = 8

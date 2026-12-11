@@ -89,7 +89,11 @@ function Answer({ message }: { message: ChatMessage }) {
         <div className="flex gap-3">
             <AssistantAvatar />
             <div className="min-w-0 flex-1">
-                {message.content ? <MarkdownContent className="chat-answer">{message.content}</MarkdownContent> : null}
+                {message.content ? (
+                    <MarkdownContent className="chat-answer" images="internal">
+                        {message.content}
+                    </MarkdownContent>
+                ) : null}
                 {message.status === 'failed' && (
                     <p className="mt-1 flex items-start gap-1.5 text-sm text-error">
                         <WarningIcon aria-hidden className="mt-0.5 shrink-0" />
@@ -143,7 +147,9 @@ export default function ChatMessageList({ messages, streaming }: ChatMessageList
                         <AssistantAvatar />
                         <div className="min-w-0 flex-1">
                             {streaming.text && (
-                                <MarkdownContent className="chat-answer">{streaming.text}</MarkdownContent>
+                                <MarkdownContent className="chat-answer" images="internal">
+                                    {streaming.text}
+                                </MarkdownContent>
                             )}
                             <p
                                 role="status"

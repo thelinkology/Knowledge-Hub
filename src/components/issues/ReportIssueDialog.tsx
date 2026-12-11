@@ -26,12 +26,25 @@ interface ReportIssueDialogProps {
     clientId?: string
     onClose: () => void
     onReported: (issue: ClientIssue) => void
+    /** Shows the success toast (default: says where the issue now is) */
+    notifyReported?: (issue: ClientIssue) => void
 }
+
+/** Reporting logs the issue; nobody is notified, so the toast says where the team will find it */
+const toastWhereItIs = (issue: ClientIssue) =>
+    toastSuccess(
+        `${issue.code} logged. The team will see it on ${issue.clientName ? `${issue.clientName}’s` : 'the client’s'} issue list.`,
+    )
 
 const PRIORITY_OPTIONS = ISSUE_PRIORITIES.map((p) => ({ value: p, label: issuePriorityLabel[p] }))
 
 /** Report an issue: which client, what's wrong, labels and how urgent it is */
-export default function ReportIssueDialog({ clientId, onClose, onReported }: ReportIssueDialogProps) {
+export default function ReportIssueDialog({
+    clientId,
+    onClose,
+    onReported,
+    notifyReported = toastWhereItIs,
+}: ReportIssueDialogProps) {
     const id = useId()
     const formId = `${id}-report`
     const clients = useSWRIssueClients()
@@ -50,7 +63,7 @@ export default function ReportIssueDialog({ clientId, onClose, onReported }: Rep
     const onValid = async (input: ReportIssueInput) => {
         try {
             const issue = await apiReportIssue(input)
-            toastSuccess(`${issue.code} reported. The team has been told.`)
+            notifyReported(issue)
             onReported(issue)
         } catch (error) {
             toastError('The issue couldn’t be reported.', error)

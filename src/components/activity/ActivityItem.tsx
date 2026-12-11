@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import UserAvatar from '@/components/shared/UserAvatar'
 import { AttachmentIcon, CalendarIcon, FileIcon, IssueIcon, TagIcon } from '@/configs/icons.config'
 import navigationIcon from '@/configs/icons.config'
-import { getIssuePath } from '@/configs/app.config'
+import { getClientPath, getIssuePath } from '@/configs/app.config'
 import { formatDateTime } from '@/utils/dates'
 import classNames from '@/utils/classNames'
 import dayjs from 'dayjs'
@@ -48,11 +48,19 @@ function Status({ label, dot }: { label: string; dot: string }) {
     )
 }
 
-/** The thing it was about: an issue links to its page */
+/** The thing it was about: an issue links to its page, a task to its client's task board */
 function Subject({ entry }: { entry: ActivityEntry }) {
-    if (entry.area === 'issue' && entry.subjectId && entry.action !== 'deleted') {
+    const href =
+        !entry.subjectId || entry.action === 'deleted'
+            ? null
+            : entry.area === 'issue'
+              ? getIssuePath(entry.subjectId)
+              : entry.area === 'task'
+                ? getClientPath(entry.clientId, 'tasks')
+                : null
+    if (href) {
         return (
-            <Link href={getIssuePath(entry.subjectId)} className="font-semibold text-primary hover:underline">
+            <Link href={href} className="font-semibold text-primary hover:underline">
                 {entry.subjectLabel}
             </Link>
         )
@@ -254,18 +262,27 @@ export default function ActivityItem({ entry, audience, stacked }: ActivityItemP
             {dayjs(entry.createdAt).format('h:mm A')}
         </time>
     )
+    // Entries from several clients listed together (Home's "Updates for you"): which client it was
+    const meta = entry.clientName ? (
+        <>
+            {time}
+            <span className="text-xs text-gray-500 dark:text-gray-400"> · {entry.clientName}</span>
+        </>
+    ) : (
+        time
+    )
     const actor = <Strong>{entry.actorName ?? 'Former user'}</Strong>
     return (
         <div className="min-w-0">
             {stacked ? (
                 <>
                     <p className="text-sm">{actor}</p>
-                    <p className="mb-1">{time}</p>
+                    <p className="mb-1">{meta}</p>
                     <p className="text-sm text-gray-600 dark:text-gray-300">{describe(entry, audience)}</p>
                 </>
             ) : (
                 <p className="text-sm text-gray-600 dark:text-gray-300">
-                    {actor} {describe(entry, audience)} <span className="ml-1">{time}</span>
+                    {actor} {describe(entry, audience)} <span className="ml-1">{meta}</span>
                 </p>
             )}
             {entry.action === 'commented' && entry.details.excerpt && (

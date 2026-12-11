@@ -7,14 +7,16 @@ import {
     createClientFileUploadUrl,
     downloadClientFile,
     getClientFileDownloadUrl,
+    getClientFilePreviewUrls,
     removeClientFiles,
 } from '@/server/data/supabase/storage'
 import { recordAudit } from '@/server/actions/audit'
-import { getSubjectActivity, recordActivity } from '@/server/actions/activity'
+import { getSubjectActivity, recordActivity, type ActivityInput } from '@/server/actions/activity'
 import { findClient } from '@/server/actions/clients'
 import { ConflictError, DataError, ForbiddenError, NotFoundError } from '@/@types/errors'
 import { hasPermission } from '@/@types/auth/Roles'
 import {
+    ISSUE_FILE_PREVIEW_SECONDS,
     MAX_ISSUE_ATTACHMENT_BYTES,
     OPEN_ISSUE_STATUSES,
     TEAM_ONLY_ISSUE_FIELDS,
@@ -38,7 +40,8 @@ import { isUuid } from '@/utils/ids'
 import { inClientScope } from '@/utils/clientScope'
 import { findMentions } from '@/utils/mentions'
 import { commentExcerpt } from '@/utils/activity'
-import { inspectUpload, toSafeSegment } from '@/utils/clientFiles'
+import { filePreviewKind, inspectUpload, toSafeSegment } from '@/utils/clientFiles'
+import { allInOrder } from '@/utils/promises'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 import type { ActivityEntry } from '@/@types/activity/Activity'
 import type { ClientOption } from '@/@types/clients/Client'
@@ -49,6 +52,12 @@ import type { ClientOption } from '@/@types/clients/Client'
  * SessionUser.clientIds); an issue outside that is "not found". The team (clients.manage) triages: status,
  * priority, assignees, due date; the reporter may correct their own issue. Every change is in the client's
  * activity log, shared with the client.
+ *
+ * An issue's comments, files, people and history check access with assertIssueAccess (the issue's own row,
+ * nothing joined) and, where nothing depends on it, read their data at the same time: nothing is returned (or
+ * signed) until the check has passed. The full issue (loadIssue) is read only where it is returned or compared.
+ * The issue page reads the activity back right after a change, so issue activity is written before the response
+ * (all of a save's entries in one call), never after it.
  */
 
 const SELECT =
@@ -111,6 +120,31 @@ async function loadIssue(user: SessionUser, issueId: string): Promise<ClientIssu
     )
     if (!row || !inClientScope(user.clientIds, (row as IssueRow).client_id)) throw notFound()
     return mapIssue(row as unknown as IssueRow)
+}
+
+/** The issue as its comments, files, people and history need it: its client, and how the log names it */
+interface IssueRef {
+    id: string
+    clientId: string
+    code: string
+    title: string
+}
+
+/**
+ * Whether the person may read the issue, by the same rule as loadIssue (its client is one of theirs; otherwise
+ * "not found", never "forbidden"), from the issue's own row alone
+ */
+async function assertIssueAccess(user: SessionUser, issueId: string): Promise<IssueRef> {
+    const row = unwrapMaybe(
+        await supabaseAdmin()
+            .from('client_issues')
+            .select('id, client_id, number, title')
+            .eq('id', issueId)
+            .maybeSingle(),
+        'load the issue',
+    )
+    if (!row || !inClientScope(user.clientIds, row.client_id)) throw notFound()
+    return { id: row.id, clientId: row.client_id, code: issueCode(row.number), title: row.title }
 }
 
 /** Escapes a search term for an ilike pattern inside a PostgREST or() filter */
@@ -202,8 +236,12 @@ export async function reportIssue(user: SessionUser, input: ReportIssueInput): P
  * priority; anyone else nothing.
  */
 export async function updateIssue(user: SessionUser, issueId: string, input: UpdateIssueInput): Promise<ClientIssue> {
-    const before = await loadIssue(user, issueId)
     const team = isTeam(user)
+    // The issue and the team's new assignees are read together; "not found" still wins over a bad assignee
+    const [before, checkedAssignees] = await allInOrder([
+        loadIssue(user, issueId),
+        team && input.assigneeIds ? assertTeamMembers(input.assigneeIds) : null,
+    ])
     if (!team) {
         if (before.reporter?.id !== user.id) {
             throw new ForbiddenError(
@@ -215,30 +253,35 @@ export async function updateIssue(user: SessionUser, issueId: string, input: Upd
             throw new ForbiddenError('The team sets the status, due date and who works on an issue.', 'TEAM_ONLY')
         }
     }
-    const assigneeIds = input.assigneeIds ? await assertTeamMembers(input.assigneeIds) : null
     const fields: Record<string, unknown> = {}
     for (const key of ['title', 'description', 'labels', 'priority', 'status'] as const) {
         if (input[key] !== undefined) fields[key] = input[key]
     }
     if (input.dueOn !== undefined) fields.dueOn = input.dueOn
-    await saveIssue(user, before.clientId, issueId, fields, assigneeIds)
+    await saveIssue(user, before.clientId, issueId, fields, checkedAssignees)
     const after = await loadIssue(user, issueId)
+    await recordActivity(user, issueChanges(before, after))
+    return after
+}
 
-    const base = { clientId: after.clientId, area: 'issue' as const, subjectId: after.id, subjectLabel: after.code }
-    const shared = { ...base, sharedWithClient: true }
+/** The activity log: what a save changed (status, added labels, new assignees, other edits), in that order */
+function issueChanges(before: ClientIssue, after: ClientIssue): ActivityInput[] {
+    const shared = {
+        clientId: after.clientId,
+        area: 'issue' as const,
+        subjectId: after.id,
+        subjectLabel: after.code,
+        sharedWithClient: true,
+    }
+    const entries: ActivityInput[] = []
     if (after.status !== before.status) {
-        await recordActivity(user, {
-            ...shared,
-            action: 'status_changed',
-            details: { from: before.status, to: after.status },
-        })
+        entries.push({ ...shared, action: 'status_changed', details: { from: before.status, to: after.status } })
     }
     const addedLabels = after.labels.filter((l) => !before.labels.includes(l))
-    if (addedLabels.length)
-        await recordActivity(user, { ...shared, action: 'labels_added', details: { labels: addedLabels } })
+    if (addedLabels.length) entries.push({ ...shared, action: 'labels_added', details: { labels: addedLabels } })
     const newAssignees = after.assignees.filter((a) => !before.assignees.some((b) => b.id === a.id))
     if (newAssignees.length) {
-        await recordActivity(user, {
+        entries.push({
             ...shared,
             action: 'assigned',
             details: { names: newAssignees.map((a) => a.name) },
@@ -251,28 +294,31 @@ export async function updateIssue(user: SessionUser, issueId: string, input: Upd
         after.priority !== before.priority ||
         after.dueOn !== before.dueOn ||
         before.labels.some((l) => !after.labels.includes(l))
-    if (edited) await recordActivity(user, { ...shared, action: 'changed', details: { title: after.title } })
-    return after
+    if (edited) entries.push({ ...shared, action: 'changed', details: { title: after.title } })
+    return entries
 }
 
 /** Deletes an issue with its comments and attachments for good (the team; audited) */
 export async function deleteIssue(user: SessionUser, issueId: string) {
-    const issue = await loadIssue(user, issueId)
-    const files = unwrap(
-        await supabaseAdmin().from('client_issue_attachments').select('storage_path').eq('issue_id', issueId),
-        'find the attachments',
-    )
+    const [issue, stored] = await allInOrder([
+        assertIssueAccess(user, issueId),
+        supabaseAdmin().from('client_issue_attachments').select('storage_path').eq('issue_id', issueId),
+    ])
+    const files = unwrap(stored, 'find the attachments')
     check(await supabaseAdmin().from('client_issues').delete().eq('id', issueId), 'delete the issue')
-    if (files.length) await removeClientFiles(files.map((f) => f.storage_path))
-    await recordAudit(user, 'client_issue.deleted', 'client', issue.clientId, { issue: issue.code, title: issue.title })
-    await recordActivity(user, {
-        clientId: issue.clientId,
-        area: 'issue',
-        action: 'deleted',
-        subjectId: issue.id,
-        subjectLabel: issue.code,
-        details: { title: issue.title },
-    })
+    // Independent, and none of them throws: together, and the audit line is written before the response
+    await Promise.all([
+        removeClientFiles(files.map((f) => f.storage_path)),
+        recordAudit(user, 'client_issue.deleted', 'client', issue.clientId, { issue: issue.code, title: issue.title }),
+        recordActivity(user, {
+            clientId: issue.clientId,
+            area: 'issue',
+            action: 'deleted',
+            subjectId: issue.id,
+            subjectLabel: issue.code,
+            details: { title: issue.title },
+        }),
+    ])
 }
 
 /** The clients the person may report issues for (editors: every client; viewers: their own), by name */
@@ -287,7 +333,7 @@ export async function getIssueClients(user: SessionUser): Promise<ClientOption[]
 
 /** Who may be @mentioned on an issue: the team, and the client's own people */
 export async function getIssuePeople(user: SessionUser, issueId: string): Promise<IssuePeople> {
-    const issue = await loadIssue(user, issueId)
+    const issue = await assertIssueAccess(user, issueId)
     return peopleOfClient(issue.clientId)
 }
 
@@ -319,32 +365,47 @@ interface CommentRow {
     body: string
     created_at: string
     author: { display_name: string } | null
-    attachments: AttachmentRow[]
+    attachments: (AttachmentRow & { storage_path: string })[]
 }
 
 const COMMENT_SELECT =
-    'id, author_id, body, created_at, author:profiles(display_name), attachments:client_issue_attachments(id, file_name, size_bytes, uploaded_by, created_at, uploader:profiles(display_name))'
+    'id, author_id, body, created_at, author:profiles(display_name), attachments:client_issue_attachments(id, file_name, size_bytes, uploaded_by, created_at, storage_path, uploader:profiles(display_name))'
 
-const mapComment = (row: CommentRow): IssueComment => ({
-    id: row.id,
-    authorId: row.author_id,
-    authorName: row.author?.display_name ?? null,
-    body: row.body,
-    createdAt: new Date(row.created_at),
-    attachments: row.attachments.map(mapAttachment).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
-})
+const isImage = (fileName: string) => filePreviewKind(fileName, 'binary', 0) === 'image'
+
+/**
+ * The comments, each screenshot with a short-lived preview link (all signed in one storage call). Call only
+ * once the access check has passed.
+ */
+async function toComments(rows: CommentRow[]): Promise<IssueComment[]> {
+    const images = rows.flatMap((row) => row.attachments).filter((file) => isImage(file.file_name))
+    const links = await getClientFilePreviewUrls(
+        images.map((file) => file.storage_path),
+        ISSUE_FILE_PREVIEW_SECONDS,
+    )
+    return rows.map((row) => ({
+        id: row.id,
+        authorId: row.author_id,
+        authorName: row.author?.display_name ?? null,
+        body: row.body,
+        createdAt: new Date(row.created_at),
+        attachments: row.attachments
+            .map((file) => ({ ...mapAttachment(file), previewUrl: links.get(file.storage_path) ?? null }))
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+    }))
+}
 
 export async function getIssueComments(user: SessionUser, issueId: string): Promise<IssueComment[]> {
-    await loadIssue(user, issueId)
-    return unwrap(
-        await supabaseAdmin()
+    const [, rows] = await allInOrder([
+        assertIssueAccess(user, issueId),
+        supabaseAdmin()
             .from('client_issue_comments')
             .select(COMMENT_SELECT)
             .eq('issue_id', issueId)
             .order('created_at')
             .limit(500),
-        'load the comments',
-    ).map((row) => mapComment(row as unknown as CommentRow))
+    ])
+    return toComments(unwrap(rows, 'load the comments') as unknown as CommentRow[])
 }
 
 export async function addIssueComment(
@@ -352,60 +413,60 @@ export async function addIssueComment(
     issueId: string,
     input: AddIssueCommentInput,
 ): Promise<IssueComment> {
-    const issue = await loadIssue(user, issueId)
-    // The comment and its files (already uploaded and checked) in one transaction
-    const commentId = unwrap(
-        await supabaseAdmin().rpc('add_client_issue_comment', {
+    const issue = await assertIssueAccess(user, issueId)
+    // The comment and its files (already uploaded and checked) in one transaction; meanwhile, who it may mention
+    const [added, people] = await allInOrder([
+        supabaseAdmin().rpc('add_client_issue_comment', {
             p_issue_id: issueId,
             p_author_id: user.id,
             p_body: input.body,
             p_attachment_ids: input.attachmentIds,
         }),
-        'add the comment',
-    )
-    const row = unwrap(
-        await supabaseAdmin().from('client_issue_comments').select(COMMENT_SELECT).eq('id', commentId).single(),
-        'load the comment',
-    )
+        input.body ? peopleOfClient(issue.clientId) : null,
+    ])
+    const commentId = unwrap(added, 'add the comment')
     const files = input.attachmentIds.length
-    const people = await peopleOfClient(issue.clientId)
-    await recordActivity(user, {
-        clientId: issue.clientId,
-        area: 'issue',
-        action: 'commented',
-        subjectId: issue.id,
-        subjectLabel: issue.code,
-        details: {
-            excerpt: input.body ? commentExcerpt(input.body) : undefined,
-            files: files || undefined,
-            title: issue.title,
-        },
-        mentions: findMentions(input.body, [...people.team, ...people.client]).filter((id) => id !== user.id),
-        sharedWithClient: true,
-    })
-    return mapComment(row as unknown as CommentRow)
+    const [row] = await Promise.all([
+        supabaseAdmin().from('client_issue_comments').select(COMMENT_SELECT).eq('id', commentId).single(),
+        recordActivity(user, {
+            clientId: issue.clientId,
+            area: 'issue',
+            action: 'commented',
+            subjectId: issue.id,
+            subjectLabel: issue.code,
+            details: {
+                excerpt: input.body ? commentExcerpt(input.body) : undefined,
+                files: files || undefined,
+                title: issue.title,
+            },
+            mentions: people
+                ? findMentions(input.body, [...people.team, ...people.client]).filter((id) => id !== user.id)
+                : [],
+            sharedWithClient: true,
+        }),
+    ])
+    const [comment] = await toComments([unwrap(row, 'load the comment') as unknown as CommentRow])
+    return comment
 }
 
 /** A comment is removed by its author, or by an administrator */
 export async function deleteIssueComment(user: SessionUser, issueId: string, commentId: string) {
-    await loadIssue(user, issueId)
-    const comment = unwrapMaybe(
-        await supabaseAdmin()
+    const [, found, stored] = await allInOrder([
+        assertIssueAccess(user, issueId),
+        supabaseAdmin()
             .from('client_issue_comments')
             .select('id, author_id')
             .eq('id', commentId)
             .eq('issue_id', issueId)
             .maybeSingle(),
-        'find the comment',
-    )
+        supabaseAdmin().from('client_issue_attachments').select('storage_path').eq('comment_id', commentId),
+    ])
+    const comment = unwrapMaybe(found, 'find the comment')
     if (!comment) throw new NotFoundError('That comment doesn’t exist any more.', 'COMMENT_NOT_FOUND')
     if (comment.author_id !== user.id && user.role !== 'admin') {
         throw new ForbiddenError('Only the person who wrote a comment can remove it.', 'NOT_COMMENT_AUTHOR')
     }
-    const files = unwrap(
-        await supabaseAdmin().from('client_issue_attachments').select('storage_path').eq('comment_id', commentId),
-        'find the comment’s files',
-    )
+    const files = unwrap(stored, 'find the comment’s files')
     // The rows go with the comment (cascade); the stored files are removed here
     check(await supabaseAdmin().from('client_issue_comments').delete().eq('id', commentId), 'remove the comment')
     if (files.length) await removeClientFiles(files.map((f) => f.storage_path))
@@ -434,22 +495,22 @@ const mapAttachment = (row: AttachmentRow): IssueAttachment => ({
 })
 
 /** <client>/issues/<issue>/<object id>-<safe name>: the one place an issue's files go */
-const attachmentPath = (issue: ClientIssue, objectId: string, fileName: string) =>
+const attachmentPath = (issue: Pick<IssueRef, 'id' | 'clientId'>, objectId: string, fileName: string) =>
     `${issue.clientId}/issues/${issue.id}/${objectId}-${toSafeSegment(fileName)}`
 
 /** The issue's own files (those sent in a comment come with the comment) */
 export async function getIssueAttachments(user: SessionUser, issueId: string): Promise<IssueAttachment[]> {
-    await loadIssue(user, issueId)
-    return unwrap(
-        await supabaseAdmin()
+    const [, rows] = await allInOrder([
+        assertIssueAccess(user, issueId),
+        supabaseAdmin()
             .from('client_issue_attachments')
             .select(ATTACHMENT_SELECT)
             .eq('issue_id', issueId)
             .is('comment_id', null)
             .order('created_at')
             .limit(200),
-        'load the attachments',
-    ).map((row) => mapAttachment(row as unknown as AttachmentRow))
+    ])
+    return unwrap(rows, 'load the attachments').map((row) => mapAttachment(row as unknown as AttachmentRow))
 }
 
 /** Step 1: a one-time upload link for a path the server chooses */
@@ -458,7 +519,7 @@ export async function prepareIssueAttachment(
     issueId: string,
     input: PrepareIssueAttachmentInput,
 ): Promise<PreparedIssueAttachment> {
-    const issue = await loadIssue(user, issueId)
+    const issue = await assertIssueAccess(user, issueId)
     const storagePath = attachmentPath(issue, randomUUID(), input.fileName)
     return { storagePath, uploadUrl: await createClientFileUploadUrl(storagePath) }
 }
@@ -472,7 +533,7 @@ export async function confirmIssueAttachment(
     issueId: string,
     input: ConfirmIssueAttachmentInput,
 ): Promise<IssueAttachment> {
-    const issue = await loadIssue(user, issueId)
+    const issue = await assertIssueAccess(user, issueId)
     const [prefix, suffix] = attachmentPath(issue, '\0', input.fileName).split('\0')
     const objectId =
         input.storagePath.startsWith(prefix) && input.storagePath.endsWith(suffix)
@@ -537,6 +598,7 @@ export async function confirmIssueAttachment(
     return mapAttachment(data as unknown as AttachmentRow)
 }
 
+/** The issue's attachment (read alongside the access check; used only once it has passed) */
 async function loadAttachment(issueId: string, attachmentId: string) {
     const row = unwrapMaybe(
         await supabaseAdmin()
@@ -553,8 +615,7 @@ async function loadAttachment(issueId: string, attachmentId: string) {
 
 /** A short-lived link that downloads the attachment */
 export async function getIssueAttachmentDownload(user: SessionUser, issueId: string, attachmentId: string) {
-    await loadIssue(user, issueId)
-    const attachment = await loadAttachment(issueId, attachmentId)
+    const [, attachment] = await allInOrder([assertIssueAccess(user, issueId), loadAttachment(issueId, attachmentId)])
     return {
         url: await getClientFileDownloadUrl(attachment.storage_path, attachment.file_name),
         fileName: attachment.file_name,
@@ -563,8 +624,7 @@ export async function getIssueAttachmentDownload(user: SessionUser, issueId: str
 
 /** Removed by whoever attached it, or the team */
 export async function deleteIssueAttachment(user: SessionUser, issueId: string, attachmentId: string) {
-    await loadIssue(user, issueId)
-    const attachment = await loadAttachment(issueId, attachmentId)
+    const [, attachment] = await allInOrder([assertIssueAccess(user, issueId), loadAttachment(issueId, attachmentId)])
     if (attachment.uploaded_by !== user.id && !isTeam(user)) {
         throw new ForbiddenError('Only the person who attached a file, or the team, can remove it.', 'NOT_UPLOADER')
     }
@@ -576,6 +636,6 @@ export async function deleteIssueAttachment(user: SessionUser, issueId: string, 
 
 /** The issue's history (everything about an issue is shared with the client) */
 export async function getIssueActivity(user: SessionUser, issueId: string): Promise<ActivityEntry[]> {
-    const issue = await loadIssue(user, issueId)
+    const issue = await assertIssueAccess(user, issueId)
     return getSubjectActivity(user, issue.clientId, issue.id, true)
 }

@@ -1,19 +1,23 @@
 import useSWR, { type SWRConfiguration } from 'swr'
 import api, { ApiError } from '@/services/api'
+import { SWR_ONCE_ONLY } from '@/configs/swr.config'
 import { ensureActivityEntry } from '@/services/activity'
 import { tryParseDate } from '@/utils/parse'
+import { reuseSignedLink, type SignedLink } from '@/utils/promises'
+import useServerFirstLoad from '@/utils/hooks/useServerFirstLoad'
 import type { ActivityEntry } from '@/@types/activity/Activity'
 import type { ClientOption } from '@/@types/clients/Client'
-import type {
-    AddIssueCommentInput,
-    ClientIssue,
-    IssueAttachment,
-    IssueComment,
-    IssuePeople,
-    IssuesQuery,
-    PreparedIssueAttachment,
-    ReportIssueInput,
-    UpdateIssueInput,
+import {
+    ISSUE_FILE_PREVIEW_SECONDS,
+    type AddIssueCommentInput,
+    type ClientIssue,
+    type IssueAttachment,
+    type IssueComment,
+    type IssuePeople,
+    type IssuesQuery,
+    type PreparedIssueAttachment,
+    type ReportIssueInput,
+    type UpdateIssueInput,
 } from '@/@types/issues/ClientIssue'
 
 const ensureIssue = (i: ClientIssue): ClientIssue => ({
@@ -26,11 +30,25 @@ const ensureAttachment = (a: IssueAttachment): IssueAttachment => ({
     ...a,
     createdAt: tryParseDate(a.createdAt) as Date,
 })
-const ensureComment = (c: IssueComment): IssueComment => ({
-    ...c,
-    createdAt: tryParseDate(c.createdAt) as Date,
-    attachments: c.attachments.map(ensureAttachment),
-})
+/**
+ * Screenshot preview links already shown on this page, by attachment: loading the comments again (on focus, after
+ * a new comment) keeps a link while it has 10 minutes left, so the thumbnails aren't downloaded again
+ */
+const previewLinks = new Map<string, SignedLink>()
+const PREVIEW_MS = ISSUE_FILE_PREVIEW_SECONDS * 1000
+const PREVIEW_MARGIN_MS = 10 * 60 * 1000
+
+const ensureComment = (c: IssueComment): IssueComment => {
+    const now = Date.now()
+    return {
+        ...c,
+        createdAt: tryParseDate(c.createdAt) as Date,
+        attachments: c.attachments.map((a) => ({
+            ...ensureAttachment(a),
+            previewUrl: reuseSignedLink(previewLinks, a.id, a.previewUrl, now, PREVIEW_MS, PREVIEW_MARGIN_MS),
+        })),
+    }
+}
 
 export const issuesUrl = '/issues'
 export const getIssuesUrl = ({ clientId, view, q }: Partial<IssuesQuery> = {}) => {
@@ -41,20 +59,26 @@ export const getIssuesUrl = ({ clientId, view, q }: Partial<IssuesQuery> = {}) =
     return `${issuesUrl}?${params}`
 }
 export const getIssueUrl = (issueId: string) => `${issuesUrl}/${issueId}`
+/** Every issue list's SWR key (any client, view or search): `mutate(isIssueListKey)` reloads them after a report */
+export const isIssueListKey = (key: unknown) => typeof key === 'string' && key.startsWith(`${issuesUrl}?`)
 
 /** The issue log: page-local list (the Issues page and the client's Issues tab read it directly) */
 export const useSWRIssues = (query: Partial<IssuesQuery>, config?: SWRConfiguration<ClientIssue[]>) =>
     useSWR(
         getIssuesUrl(query),
         async () => (await api.fetchJson<ClientIssue[]>({ method: 'get', url: getIssuesUrl(query) })).map(ensureIssue),
-        { keepPreviousData: true, ...config },
+        { keepPreviousData: true, ...useServerFirstLoad(getIssuesUrl(query), config) },
     )
 
 export const apiGetIssue = async (issueId: string) =>
     ensureIssue(await api.fetchJson<ClientIssue>({ method: 'get', url: getIssueUrl(issueId) }))
 
+/** One issue. With the server's copy as `fallbackData`, it isn't fetched again on mount (still on focus) */
 export const useSWRIssue = (issueId: string, config?: SWRConfiguration<ClientIssue>) =>
-    useSWR(getIssueUrl(issueId), () => apiGetIssue(issueId), config)
+    useSWR(getIssueUrl(issueId), () => apiGetIssue(issueId), {
+        revalidateOnMount: config?.fallbackData === undefined,
+        ...config,
+    })
 
 export const apiReportIssue = async (input: ReportIssueInput) =>
     ensureIssue(await api.fetchJson<ClientIssue>({ method: 'post', url: issuesUrl, data: input }))
@@ -83,9 +107,15 @@ export const apiDeleteIssueComment = (issueId: string, commentId: string) =>
 
 const attachmentsUrl = (issueId: string) => `${getIssueUrl(issueId)}/attachments`
 
+/** The issue's own older files (new ones come with comments): read once; the page updates it after a removal */
 export const useSWRIssueAttachments = (issueId: string) =>
-    useSWR(attachmentsUrl(issueId), async () =>
-        (await api.fetchJson<IssueAttachment[]>({ method: 'get', url: attachmentsUrl(issueId) })).map(ensureAttachment),
+    useSWR(
+        attachmentsUrl(issueId),
+        async () =>
+            (await api.fetchJson<IssueAttachment[]>({ method: 'get', url: attachmentsUrl(issueId) })).map(
+                ensureAttachment,
+            ),
+        SWR_ONCE_ONLY,
     )
 
 /**
@@ -144,14 +174,17 @@ const peopleUrl = (issueId: string) => `${getIssueUrl(issueId)}/people`
 
 /** Who may be @mentioned on the issue */
 export const useSWRIssuePeople = (issueId: string) =>
-    useSWR(peopleUrl(issueId), () => api.fetchJson<IssuePeople>({ method: 'get', url: peopleUrl(issueId) }), {
-        revalidateOnFocus: false,
-    })
+    useSWR(
+        peopleUrl(issueId),
+        () => api.fetchJson<IssuePeople>({ method: 'get', url: peopleUrl(issueId) }),
+        SWR_ONCE_ONLY,
+    )
 
-const issueClientsUrl = `${issuesUrl}/clients`
+export const issueClientsUrl = `${issuesUrl}/clients`
 
 /** The clients the person may report issues for */
-export const useSWRIssueClients = () =>
+export const useSWRIssueClients = (config?: SWRConfiguration<ClientOption[]>) =>
     useSWR(issueClientsUrl, () => api.fetchJson<ClientOption[]>({ method: 'get', url: issueClientsUrl }), {
         revalidateOnFocus: false,
+        ...useServerFirstLoad(issueClientsUrl, config),
     })

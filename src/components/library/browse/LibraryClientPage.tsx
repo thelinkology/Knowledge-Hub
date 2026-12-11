@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 import Input from '@/components/ui/Input'
+import Segment from '@/components/ui/Segment'
 import Select from '@/components/ui/Select'
 import Tabs from '@/components/ui/Tabs'
 import PageHeader from '@/components/shared/PageHeader'
@@ -11,9 +13,9 @@ import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import Loading from '@/components/shared/Loading'
 import AssetCard from '../AssetCard'
-import AssetFolderView from '@/components/library/browse/AssetFolderView'
+import AssetFolderView, { AssetRow } from '@/components/library/browse/AssetFolderView'
 import NewAssetDialog from '../NewAssetDialog'
-import navigationIcon, { AddIcon, SearchIcon } from '@/configs/icons.config'
+import navigationIcon, { AddIcon, GridViewIcon, ListViewIcon, SearchIcon } from '@/configs/icons.config'
 import { homePath } from '@/configs/app.config'
 import { useProductsStore } from '@/stores/AppStores'
 import { useClientOptionsStore, useLibraryStore } from '@/stores/LibraryStores'
@@ -103,9 +105,11 @@ export default function LibraryClientPage() {
     const query = useLibraryStore((s) => s.query)
     const setQuery = useLibraryStore((s) => s.setQuery)
     const products = useProductsStore((s) => s.data)
+    const searchParams = useSearchParams()
     const [creating, setCreating] = useState(false)
-    // The folder being browsed (search looks in all of them)
-    const [folder, setFolder] = useState('')
+    // The folder being browsed and the view live in the address, so Back from an asset returns here
+    const folder = searchParams.get('folder') ?? ''
+    const view: LibraryView = searchParams.get('view') === 'list' ? 'list' : 'grid'
 
     const counts = useMemo(() => {
         const byKind = Object.fromEntries(ASSET_KINDS.map((kind) => [kind, 0])) as Record<AssetKind, number>
@@ -171,7 +175,10 @@ export default function LibraryClientPage() {
 
             <Card className="mb-6" bodyClass="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
                 <LibrarySearch />
-                <LibraryFilters />
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <LibraryFilters />
+                    <ViewSwitch view={view} />
+                </div>
             </Card>
 
             <Tabs
@@ -201,17 +208,30 @@ export default function LibraryClientPage() {
                 <ErrorState message={error} onRetry={() => void refresh()} />
             ) : (
                 <Loading loading={loading && !data} message="Loading the library…">
-                    {query.q ? (
-                        // Searching looks in every folder; each card says where it's filed
+                    {filtered ? (
+                        // A search or filter looks in every folder; each result says where it's filed
                         visible.length === 0 ? (
                             <Card>{empty()}</Card>
+                        ) : view === 'list' ? (
+                            <ul
+                                className={classNames(
+                                    'divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:divide-gray-700 dark:border-gray-700 dark:bg-gray-800',
+                                    validating && 'opacity-70 transition-opacity',
+                                )}
+                                aria-label="Results"
+                                aria-busy={validating}
+                            >
+                                {visible.map((asset) => (
+                                    <AssetRow key={asset.id} asset={asset} products={products} showFolder />
+                                ))}
+                            </ul>
                         ) : (
                             <ul
                                 className={classNames(
                                     'grid gap-4 sm:grid-cols-2 xl:grid-cols-3',
                                     validating && 'opacity-70 transition-opacity',
                                 )}
-                                aria-label="Search results"
+                                aria-label="Results"
                                 aria-busy={validating}
                             >
                                 {visible.map((asset) => (
@@ -234,7 +254,8 @@ export default function LibraryClientPage() {
                                 empty={<Card>{empty()}</Card>}
                                 onMoved={() => void refresh()}
                                 folder={folder}
-                                onFolderChange={setFolder}
+                                onFolderChange={(next) => writeLibraryParams({ folder: next })}
+                                view={view}
                             />
                         </div>
                     )}
@@ -245,7 +266,7 @@ export default function LibraryClientPage() {
                 <NewAssetDialog
                     onClose={() => setCreating(false)}
                     defaultKind={query.kind}
-                    folder={query.q ? '' : folder}
+                    folder={filtered ? '' : folder}
                 />
             )}
         </>
@@ -258,5 +279,40 @@ function KindCount({ count }: { count: number | undefined }) {
         <span className="ml-1.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-xs font-semibold text-gray-600 tabular-nums dark:bg-gray-700 dark:text-gray-300">
             {count}
         </span>
+    )
+}
+
+type LibraryView = 'grid' | 'list'
+
+/** Puts the folder and view in the address (?folder=&view=list); grid and the top level are the defaults */
+function writeLibraryParams(changes: { folder?: string; view?: LibraryView }) {
+    const params = new URLSearchParams(window.location.search)
+    for (const [key, value] of Object.entries(changes)) {
+        if (value && !(key === 'view' && value === 'grid')) params.set(key, value)
+        else params.delete(key)
+    }
+    const search = params.toString()
+    window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}`)
+}
+
+/** Cards or one list */
+function ViewSwitch({ view }: { view: LibraryView }) {
+    return (
+        <Segment
+            size="sm"
+            value={view}
+            onChange={(value) => {
+                if (value === 'grid' || value === 'list') writeLibraryParams({ view: value })
+            }}
+            aria-label="View"
+            className="shrink-0"
+        >
+            <Segment.Item value="grid" type="button" aria-label="Grid view" title="Grid view">
+                <GridViewIcon aria-hidden className="text-lg" />
+            </Segment.Item>
+            <Segment.Item value="list" type="button" aria-label="List view" title="List view">
+                <ListViewIcon aria-hidden className="text-lg" />
+            </Segment.Item>
+        </Segment>
     )
 }

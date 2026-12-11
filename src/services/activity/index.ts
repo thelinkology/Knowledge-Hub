@@ -1,3 +1,4 @@
+import useSWR from 'swr'
 import useSWRInfinite from 'swr/infinite'
 import api from '@/services/api'
 import { tryParseDate } from '@/utils/parse'
@@ -28,4 +29,12 @@ export const useSWRClientActivity = (clientId: string, areas: ActivityArea[], me
             return { ...page, entries: page.entries.map(ensureActivityEntry) }
         },
         { revalidateFirstPage: true },
+    )
+
+const myUpdatesUrl = '/me/activity'
+
+/** Home's "Updates for you": the latest activity that concerns the signed-in person (page-local: the card reads it) */
+export const useSWRMyUpdates = () =>
+    useSWR(myUpdatesUrl, async () =>
+        (await api.fetchJson<ActivityEntry[]>({ method: 'get', url: myUpdatesUrl })).map(ensureActivityEntry),
     )

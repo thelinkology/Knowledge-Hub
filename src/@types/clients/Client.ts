@@ -28,12 +28,31 @@ export interface ClientSummary {
     updatedAt: Date
 }
 
-/** Counts shown on a client's page */
+/** The client's next calendar event (the first occurrence starting today or later) */
+export interface ClientNextEvent {
+    title: string
+    /** YYYY-MM-DD */
+    startsOn: string
+    /** HH:mm, or null for all day */
+    startTime: string | null
+}
+
+/**
+ * Counts shown on a client's page. "Today" (for overdue and the next event) is the server's current date when
+ * the client is loaded. Each is 0 / null for what the viewer can't read.
+ */
 export interface ClientCounts {
     articles: number
     assets: number
     intakes: number
     brds: number
+    /** Tasks not done */
+    openTasks: number
+    /** Tasks not done and open issues whose due date is before today */
+    overdue: number
+    /** Issues not resolved or closed */
+    openIssues: number
+    nextEvent: ClientNextEvent | null
 }
 
 export interface Client extends ClientSummary {

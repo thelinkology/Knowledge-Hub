@@ -1,4 +1,4 @@
-import { TASK_STATUSES, type ClientTask, type TaskStatus } from '@/@types/tasks/ClientTask'
+import { TASK_STATUSES, type ClientTask, type TaskAssignee, type TaskStatus } from '@/@types/tasks/ClientTask'
 
 /*
  * The client task board: card codes, columns, and the move the server makes (move_client_task), applied in
@@ -44,3 +44,40 @@ export function moveTask(
 /** Where a card dropped at `index` of its own column ends up, counting it out first (dragging down a column) */
 export const dropIndex = (fromStatus: TaskStatus, fromIndex: number, toStatus: TaskStatus, toIndex: number) =>
     fromStatus === toStatus && toIndex > fromIndex ? toIndex - 1 : toIndex
+
+/** Everyone assigned to at least one task, by name */
+export function taskAssignees(tasks: readonly ClientTask[]): TaskAssignee[] {
+    const people = new Map<string, TaskAssignee>()
+    for (const task of tasks) for (const person of task.assignees) people.set(person.id, person)
+    return [...people.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+}
+
+/** The tasks assigned to `personId` (null = every task) */
+export const tasksAssignedTo = (tasks: readonly ClientTask[], personId: string | null): ClientTask[] =>
+    personId ? tasks.filter((task) => task.assignees.some((a) => a.id === personId)) : [...tasks]
+
+/**
+ * A move made on a filtered board, in the whole board's terms: dropped at `index` of `status` among the
+ * `shown` cards (counted without the moving card), it lands just before the same card on the whole board, or
+ * just after the last shown card when dropped at the end (the bottom when the shown column is empty).
+ */
+export function boardIndex(
+    all: readonly ClientTask[],
+    shown: readonly ClientTask[],
+    taskId: string,
+    status: TaskStatus,
+    index: number,
+): number {
+    const without = (tasks: readonly ClientTask[]) => taskColumns(tasks.filter((t) => t.id !== taskId))[status]
+    const fullColumn = without(all)
+    const shownColumn = without(shown)
+    const at = (id: string) => fullColumn.findIndex((t) => t.id === id)
+    if (index < shownColumn.length) {
+        const before = at(shownColumn[Math.max(index, 0)].id)
+        if (before !== -1) return before
+    } else if (shownColumn.length) {
+        const last = at(shownColumn[shownColumn.length - 1].id)
+        if (last !== -1) return last + 1
+    }
+    return fullColumn.length
+}

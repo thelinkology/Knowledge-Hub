@@ -2,6 +2,7 @@ import useSWR, { type SWRConfiguration } from 'swr'
 import api from '@/services/api'
 import { tryParseDate } from '@/utils/parse'
 import { SWR_ONCE_ONLY } from '@/configs/swr.config'
+import useServerFirstLoad from '@/utils/hooks/useServerFirstLoad'
 import type { Client, ClientInput, ClientsQuery, ClientSummary } from '@/@types/clients/Client'
 import type { Product, ProductInput } from '@/@types/products/Product'
 import type { PersonOption } from '@/@types/users/UserAccount'
@@ -23,7 +24,10 @@ export const apiGetClients = async (query: Partial<ClientsQuery> = {}) =>
     (await api.fetchJson<ClientSummary[]>({ method: 'get', url: getClientsUrl(query) })).map(ensureSummary)
 
 export const useSWRClients = (query: Partial<ClientsQuery> = {}, config?: SWRConfiguration<ClientSummary[]>) =>
-    useSWR(getClientsUrl(query), () => apiGetClients(query), { keepPreviousData: true, ...config })
+    useSWR(getClientsUrl(query), () => apiGetClients(query), {
+        keepPreviousData: true,
+        ...useServerFirstLoad(getClientsUrl(query), config),
+    })
 
 export const getClientUrl = (clientId: string) => `/clients/${clientId}`
 
@@ -31,7 +35,11 @@ export const apiGetClient = async (clientId: string) =>
     ensureClient(await api.fetchJson<Client>({ method: 'get', url: getClientUrl(clientId) }))
 
 export const useSWRClient = (clientId: string | null, config?: SWRConfiguration<Client>) =>
-    useSWR(clientId ? getClientUrl(clientId) : null, () => apiGetClient(clientId!), config)
+    useSWR(
+        clientId ? getClientUrl(clientId) : null,
+        () => apiGetClient(clientId!),
+        useServerFirstLoad(clientId ? getClientUrl(clientId) : null, config),
+    )
 
 export const apiCreateClient = async (input: ClientInput) =>
     ensureClient(await api.fetchJson<Client>({ method: 'post', url: '/clients', data: input }))

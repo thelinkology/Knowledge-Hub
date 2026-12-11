@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropIndex, moveTask, taskCode, taskColumns } from './taskBoard'
+import { boardIndex, dropIndex, moveTask, taskAssignees, taskCode, taskColumns, tasksAssignedTo } from './taskBoard'
 import type { ClientTask, TaskStatus } from '@/@types/tasks/ClientTask'
 
 const task = (number: number, status: TaskStatus, position: number): ClientTask => ({
@@ -57,5 +57,42 @@ describe('task board', () => {
         expect(dropIndex('todo', 0, 'todo', 3)).toBe(2)
         expect(dropIndex('todo', 2, 'todo', 0)).toBe(0)
         expect(dropIndex('todo', 0, 'done', 3)).toBe(3)
+    })
+
+    it('lists the assignees by name and filters by one', () => {
+        const ann = { id: 'a', name: 'Ann' }
+        const bob = { id: 'b', name: 'Bob' }
+        const board = [
+            { ...task(1, 'todo', 0), assignees: [bob] },
+            { ...task(2, 'todo', 1), assignees: [ann, bob] },
+            task(3, 'done', 0),
+        ]
+        expect(taskAssignees(board)).toEqual([ann, bob])
+        expect(tasksAssignedTo(board, 'a').map((t) => t.number)).toEqual([2])
+        expect(tasksAssignedTo(board, 'b').map((t) => t.number)).toEqual([1, 2])
+        expect(tasksAssignedTo(board, null)).toHaveLength(3)
+    })
+
+    it('turns a move on a filtered board into the whole board’s index', () => {
+        // To do: 1, 2, 3, 4; only 2 and 4 are shown
+        const board = [
+            task(1, 'todo', 0),
+            task(2, 'todo', 1),
+            task(3, 'todo', 2),
+            task(4, 'todo', 3),
+            task(5, 'done', 0),
+        ]
+        const shown = [board[1], board[3], board[4]]
+        // Before shown card 4 → before 4 on the whole board
+        expect(boardIndex(board, shown, 't5', 'todo', 1)).toBe(3)
+        // At the end of the shown cards → just after 4 (the bottom)
+        expect(boardIndex(board, shown, 't5', 'todo', 2)).toBe(4)
+        // At the top → before 2 (1 stays above it)
+        expect(boardIndex(board, shown, 't5', 'todo', 0)).toBe(1)
+        // Within its own column, counted without the moving card: 2 dropped after 4
+        expect(boardIndex(board, shown, 't2', 'todo', 1)).toBe(3)
+        // An empty shown column → the bottom
+        expect(boardIndex(board, shown, 't2', 'in_review', 0)).toBe(0)
+        expect(boardIndex(board, [board[1]], 't2', 'done', 0)).toBe(1)
     })
 })

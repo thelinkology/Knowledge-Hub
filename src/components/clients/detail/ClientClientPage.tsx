@@ -3,35 +3,48 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
+import dayjs from 'dayjs'
 import Button from '@/components/ui/Button'
 import PageHeader from '@/components/shared/PageHeader'
 import ErrorState from '@/components/shared/ErrorState'
 import Loading from '@/components/shared/Loading'
-import StatTile from '@/components/shared/StatTile'
+import StatTile, { type StatTone } from '@/components/shared/StatTile'
 import { ClientStatusTag, ProductTags } from '@/components/shared/KnowledgeTags'
 import ClientOverview from './ClientOverview'
-import ClientEditForm from './ClientEditForm'
 import DeleteClientDialog from './DeleteClientDialog'
 import ClientSectionNav, { clientSectionGroups } from './ClientSectionNav'
-import ClientKnowledgeTab from '@/components/clients/tabs/ClientKnowledgeTab'
-import ClientLibraryTab from '@/components/clients/tabs/ClientLibraryTab'
-import ClientIntakesTab from '@/components/clients/tabs/ClientIntakesTab'
-import ClientBrdsTab from '@/components/clients/tabs/ClientBrdsTab'
-import ClientInstructionsTab from '@/components/clients/tabs/ClientInstructionsTab'
-import ClientFilesTab from '@/components/clients/tabs/ClientFilesTab'
-import ClientDecisionsTab from '@/components/clients/tabs/ClientDecisionsTab'
-import ClientTasksTab from '@/components/clients/tabs/ClientTasksTab'
-import ClientIssuesTab from '@/components/clients/tabs/ClientIssuesTab'
-import ClientCalendarTab from '@/components/clients/tabs/ClientCalendarTab'
-import ClientActivityTab from '@/components/clients/tabs/ClientActivityTab'
-import ClaudeCodeDialog from '@/components/clients/workspace/ClaudeCodeDialog'
-import navigationIcon, { CodeIcon, DeleteIcon, EditIcon, ExternalLinkIcon, PeopleIcon } from '@/configs/icons.config'
+import {
+    ClaudeCodeDialog,
+    ClientActivityTab,
+    ClientBrdsTab,
+    ClientCalendarTab,
+    ClientDecisionsTab,
+    ClientEditForm,
+    ClientFilesTab,
+    ClientInstructionsTab,
+    ClientIntakesTab,
+    ClientIssuesTab,
+    ClientKnowledgeTab,
+    ClientLibraryTab,
+    ClientTasksTab,
+    preloadClientAction,
+    preloadClientTab,
+} from './lazyClientSections'
+import navigationIcon, {
+    ClockIcon,
+    CodeIcon,
+    DeleteIcon,
+    EditIcon,
+    ExternalLinkIcon,
+    PeopleIcon,
+} from '@/configs/icons.config'
 import { clientsPath, getClientPath, type ClientTab } from '@/configs/app.config'
 import { useClientStore, useProductsStore } from '@/stores/AppStores'
 import useSession from '@/utils/hooks/useSession'
 import { usePageBreadcrumbs } from '@/utils/hooks/useBreadcrumbs'
+import { writeSearchParams } from '@/utils/hooks/useUrlChoice'
 import classNames from '@/utils/classNames'
-import type { Client } from '@/@types/clients/Client'
+import type { Client, ClientNextEvent } from '@/@types/clients/Client'
 
 interface ClientClientPageProps {
     clientId: string
@@ -63,6 +76,10 @@ const websiteHost = (url: string) => {
     }
 }
 
+/** The next event's tile: "Mon 14 Dec", then "09:00 · Kick-off workshop" (the title alone when all day) */
+const eventWhen = (event: ClientNextEvent) => dayjs(event.startsOn).format('ddd D MMM')
+const eventWhat = (event: ClientNextEvent) => (event.startTime ? `${event.startTime} · ${event.title}` : event.title)
+
 function ClientView({ client }: { client: Client }) {
     const { can } = useSession()
     const canManage = can('clients.manage')
@@ -79,8 +96,9 @@ function ClientView({ client }: { client: Client }) {
     const tab: ClientTab = requested && tabs.includes(requested) ? requested : 'overview'
     const sectionLabel = groups.flatMap((g) => g.sections).find((section) => section.tab === tab)?.label
 
-    // The tab lives in the URL (?tab=), so it can be shared and survives a reload; no server round trip
-    const selectTab = (next: ClientTab) => window.history.replaceState(null, '', getClientPath(client.id, next))
+    // The tab lives in the URL (?tab=), so it can be shared and survives a reload; no server round trip. The
+    // tabs' own view choices (?tasks=, ?who=, ?cal=, ?state=, ?files=) stay, so coming back finds them as they were
+    const selectTab = (next: ClientTab) => writeSearchParams({ tab: next }, { tab: 'overview' })
 
     const startEditing = () => {
         selectTab('overview')
@@ -88,20 +106,56 @@ function ClientView({ client }: { client: Client }) {
     }
 
     const option = { id: client.id, name: client.name }
-    const tiles: { tab: ClientTab; label: string; count: number; icon: ReactNode }[] = [
-        { tab: 'knowledge', label: 'Articles', count: client.counts.articles, icon: navigationIcon.article },
-        { tab: 'library', label: 'Library assets', count: client.counts.assets, icon: navigationIcon.library },
-        ...(canRequirements
-            ? [
-                  {
-                      tab: 'intakes' as const,
-                      label: 'Intakes',
-                      count: client.counts.intakes,
-                      icon: navigationIcon.intake,
-                  },
-                  { tab: 'brds' as const, label: 'BRDs', count: client.counts.brds, icon: navigationIcon.brd },
-              ]
-            : []),
+    const { openTasks, overdue, openIssues, nextEvent } = client.counts
+    // What needs attention now; each tile opens the tab with the detail
+    const tiles: {
+        key: string
+        tab: ClientTab
+        label: string
+        value: ReactNode
+        hint?: ReactNode
+        icon: ReactNode
+        tone?: StatTone
+    }[] = [
+        {
+            key: 'open-tasks',
+            tab: 'tasks',
+            label: 'Open tasks',
+            value: openTasks.toLocaleString(),
+            icon: navigationIcon.tasks,
+        },
+        {
+            key: 'overdue',
+            tab: 'tasks',
+            label: 'Overdue',
+            value: overdue.toLocaleString(),
+            hint: 'Tasks and issues past their due date',
+            icon: <ClockIcon />,
+            tone: overdue > 0 ? 'rose' : undefined,
+        },
+        {
+            key: 'open-issues',
+            tab: 'issues',
+            label: 'Open issues',
+            value: openIssues.toLocaleString(),
+            icon: navigationIcon.issues,
+        },
+        {
+            key: 'next-event',
+            tab: 'calendar',
+            label: 'Next event',
+            value: nextEvent ? (
+                eventWhen(nextEvent)
+            ) : (
+                <span className="text-base font-semibold text-gray-500 dark:text-gray-400">None scheduled</span>
+            ),
+            hint: nextEvent && (
+                <span className="block truncate" title={eventWhat(nextEvent)}>
+                    {eventWhat(nextEvent)}
+                </span>
+            ),
+            icon: navigationIcon.calendar,
+        },
     ]
 
     return (
@@ -140,10 +194,21 @@ function ClientView({ client }: { client: Client }) {
                 actions={
                     canManage && (
                         <>
-                            <Button size="sm" icon={<CodeIcon />} onClick={() => setClaudeCode(true)}>
+                            <Button
+                                size="sm"
+                                icon={<CodeIcon />}
+                                onClick={() => setClaudeCode(true)}
+                                onPointerEnter={() => preloadClientAction('claudeCode')}
+                            >
                                 Claude Code
                             </Button>
-                            <Button size="sm" icon={<EditIcon />} onClick={startEditing} disabled={editing}>
+                            <Button
+                                size="sm"
+                                icon={<EditIcon />}
+                                onClick={startEditing}
+                                onPointerEnter={() => preloadClientAction('edit')}
+                                disabled={editing}
+                            >
                                 Edit client
                             </Button>
                             <Button
@@ -158,15 +223,17 @@ function ClientView({ client }: { client: Client }) {
                 }
             />
 
-            <div className={classNames('mb-6 grid grid-cols-2 gap-3', tiles.length > 2 && 'md:grid-cols-4')}>
+            <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
                 {tiles.map((tile) => {
                     const stat = (
                         <StatTile
                             label={tile.label}
-                            value={tile.count.toLocaleString()}
+                            value={tile.value}
+                            hint={tile.hint}
                             icon={tile.icon}
+                            tone={tile.tone}
                             className={classNames(
-                                'h-full',
+                                'h-full min-w-0',
                                 tab === tile.tab && 'border-primary dark:border-primary',
                                 !editing && 'transition group-hover:border-primary',
                             )}
@@ -174,10 +241,10 @@ function ClientView({ client }: { client: Client }) {
                     )
                     // While the edit form is open, switching tabs would drop it, so the tiles are just numbers
                     return editing ? (
-                        <div key={tile.tab}>{stat}</div>
+                        <div key={tile.key}>{stat}</div>
                     ) : (
                         <Link
-                            key={tile.tab}
+                            key={tile.key}
                             href={getClientPath(client.id, tile.tab)}
                             scroll={false}
                             onClick={(e) => {
@@ -185,7 +252,7 @@ function ClientView({ client }: { client: Client }) {
                                 selectTab(tile.tab)
                             }}
                             aria-current={tab === tile.tab ? 'true' : undefined}
-                            className="group rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            className="group min-w-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
                             {stat}
                         </Link>
@@ -193,7 +260,13 @@ function ClientView({ client }: { client: Client }) {
                 })}
             </div>
 
-            <ClientSectionNav groups={groups} tab={tab} onSelect={selectTab} disabled={editing} />
+            <ClientSectionNav
+                groups={groups}
+                tab={tab}
+                onSelect={selectTab}
+                disabled={editing}
+                onPreload={preloadClientTab}
+            />
 
             {/* Only the open section is mounted: each loads its own data */}
             <div role="tabpanel" aria-label={sectionLabel}>
@@ -201,7 +274,14 @@ function ClientView({ client }: { client: Client }) {
                     (editing ? (
                         <ClientEditForm client={client} onDone={() => setEditing(false)} />
                     ) : (
-                        <ClientOverview client={client} canManage={canManage} onEdit={startEditing} />
+                        <ClientOverview
+                            client={client}
+                            canManage={canManage}
+                            canRequirements={canRequirements}
+                            onEdit={startEditing}
+                            onSelectTab={selectTab}
+                            onClaudeCode={() => setClaudeCode(true)}
+                        />
                     ))}
                 {tab === 'tasks' && <ClientTasksTab clientId={client.id} />}
                 {tab === 'issues' && <ClientIssuesTab clientId={client.id} />}

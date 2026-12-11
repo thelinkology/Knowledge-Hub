@@ -11,6 +11,7 @@ import { useProductsStore } from '@/stores/AppStores'
 import { useAssetStore } from '@/stores/LibraryStores'
 import useSession from '@/utils/hooks/useSession'
 import { usePageBreadcrumbs } from '@/utils/hooks/useBreadcrumbs'
+import { useMutedCanvas } from '@/utils/hooks/usePageCanvas'
 
 interface AssetClientPageProps {
     assetId: string
@@ -23,6 +24,7 @@ export default function AssetClientPage({ assetId }: AssetClientPageProps) {
     const error = useAssetStore(assetId, (s) => s.error)
     const refresh = useAssetStore(assetId, (s) => s.refresh)
     const products = useProductsStore((s) => s.data)
+    useMutedCanvas()
 
     usePageBreadcrumbs([{ label: 'Library', href: libraryPath }, { label: asset?.title ?? 'Asset' }])
 
@@ -34,18 +36,26 @@ export default function AssetClientPage({ assetId }: AssetClientPageProps) {
         )
 
     return (
-        <>
-            <div className="no-print mb-4 flex justify-end gap-2">
-                <Button size="sm" variant="plain" icon={<PrintIcon />} onClick={() => window.print()}>
-                    Print or save as PDF
-                </Button>
-                {can('knowledge.manage') && (
-                    <LinkButton size="sm" href={getAssetEditPath(assetId)} icon={<EditIcon />}>
-                        Edit
-                    </LinkButton>
-                )}
-            </div>
-            <AssetReader asset={asset} products={products} />
-        </>
+        <AssetReader
+            asset={asset}
+            products={products}
+            actions={
+                <>
+                    <Button
+                        size="sm"
+                        variant="plain"
+                        icon={<PrintIcon />}
+                        onClick={() => window.print()}
+                        aria-label="Print or save as PDF"
+                        title="Print or save as PDF"
+                    />
+                    {can('knowledge.manage') && (
+                        <LinkButton size="sm" href={getAssetEditPath(assetId)} icon={<EditIcon />}>
+                            Edit
+                        </LinkButton>
+                    )}
+                </>
+            }
+        />
     )
 }

@@ -96,6 +96,27 @@ export async function getClientFileDownloadUrl(path: string, fileName: string) {
 }
 
 /**
+ * Signed links that show many stored files at once (comment screenshots), in one storage call: object path → link.
+ * Still served as attachments, so a link opened on its own downloads; an <img> shows it all the same. Signing is
+ * an extra: on failure the map is empty and callers fall back to the download route. Call only after authorising.
+ */
+export async function getClientFilePreviewUrls(paths: string[], seconds: number): Promise<Map<string, string>> {
+    const links = new Map<string, string>()
+    // One call for up to 1,000 objects (an issue's comments rarely carry more)
+    for (let i = 0; i < paths.length; i += 1000) {
+        const { data, error } = await supabaseAdmin()
+            .storage.from(CLIENT_FILES_BUCKET)
+            .createSignedUrls(paths.slice(i, i + 1000), seconds, { download: true })
+        if (error || !data) {
+            console.error('[storage] client file preview urls', error)
+            return links
+        }
+        for (const item of data) if (item.path && item.signedUrl && !item.error) links.set(item.path, item.signedUrl)
+    }
+    return links
+}
+
+/**
  * Product knowledge bases, file for file as imported (migration 20261209000100), in the private 'kb-files'
  * bucket at <product id>/<sha256> (utils/kbFiles): the same content is one object, so a path that keeps its
  * content keeps its object.

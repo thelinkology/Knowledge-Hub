@@ -16,6 +16,7 @@ import { AddIcon, AttachmentIcon, CommentIcon, IssueIcon, SearchIcon } from '@/c
 import { getIssuePath } from '@/configs/app.config'
 import { useSWRIssueClients, useSWRIssues } from '@/services/issues'
 import useDebouncedValue from '@/utils/hooks/useDebouncedValue'
+import useUrlChoice from '@/utils/hooks/useUrlChoice'
 import { fromNow, formatDateTime } from '@/utils/dates'
 import { tryGetErrorMessage } from '@/utils/errors'
 import { isOverdue } from '@/utils/issues'
@@ -39,10 +40,15 @@ const VIEWS: { value: IssueView; label: string }[] = [
     { value: 'all', label: 'All' },
 ]
 
-/** The issue log as a table: search, open / resolved / all, and (across clients) a client filter */
+const VIEW_CHOICES = VIEWS.map((v) => v.value)
+
+/**
+ * The issue log as a table: search, open / resolved / all (kept in the URL: `?state=resolved`), and (across
+ * clients) a client filter
+ */
 export default function IssueList({ clientId, audience, onReport }: IssueListProps) {
     const id = useId()
-    const [view, setView] = useState<IssueView>('open')
+    const [view, setView] = useUrlChoice<IssueView>('state', VIEW_CHOICES, 'open')
     const [text, setText] = useState('')
     const [pickedClient, setPickedClient] = useState('')
     const q = useDebouncedValue(text.trim(), 300)

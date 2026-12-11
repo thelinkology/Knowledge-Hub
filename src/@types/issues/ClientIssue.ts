@@ -225,7 +225,15 @@ export interface IssueAttachment {
     uploadedById: string | null
     uploadedByName: string | null
     createdAt: Date
+    /**
+     * Comment screenshots: a short-lived signed link that shows the image (thumbnails and the large view), made
+     * with the comments; null or missing otherwise (and when it couldn't be made: use the download route)
+     */
+    previewUrl?: string | null
 }
+
+/** How long a screenshot's preview link works (the issue page reuses it until it is about to stop) */
+export const ISSUE_FILE_PREVIEW_SECONDS = 60 * 60
 
 /** The largest file an issue accepts */
 export const MAX_ISSUE_ATTACHMENT_BYTES = 25 * 1024 * 1024

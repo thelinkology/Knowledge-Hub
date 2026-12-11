@@ -2,6 +2,7 @@ import useSWR, { type SWRConfiguration } from 'swr'
 import api from '@/services/api'
 import { ensureArticleSummary } from '@/services/knowledge'
 import { tryParseDate } from '@/utils/parse'
+import useServerFirstLoad from '@/utils/hooks/useServerFirstLoad'
 import type { HomeOverview } from '@/@types/reports/Overview'
 
 export const homeUrl = '/home'
@@ -16,4 +17,6 @@ const ensureHome = (home: HomeOverview): HomeOverview => ({
 
 export const apiGetHome = async () => ensureHome(await api.fetchJson<HomeOverview>({ method: 'get', url: homeUrl }))
 
-export const useSWRHome = (config?: SWRConfiguration<HomeOverview>) => useSWR(homeUrl, apiGetHome, config)
+/** With the server's first load as `fallbackData`: shown at once, not fetched again on mount (useServerFirstLoad) */
+export const useSWRHome = (config?: SWRConfiguration<HomeOverview>) =>
+    useSWR(homeUrl, apiGetHome, useServerFirstLoad(homeUrl, config))

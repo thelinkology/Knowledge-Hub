@@ -1,6 +1,7 @@
 import useSWR, { type SWRConfiguration } from 'swr'
 import api from '@/services/api'
 import { tryParseDate } from '@/utils/parse'
+import useServerFirstLoad from '@/utils/hooks/useServerFirstLoad'
 import type {
     Article,
     ArticleRevision,
@@ -55,7 +56,10 @@ export const apiGetArticles = async (query: Partial<ArticlesQuery>) =>
     (await api.fetchJson<ArticleSummary[]>({ method: 'get', url: getArticlesUrl(query) })).map(ensureArticleSummary)
 
 export const useSWRArticles = (query: Partial<ArticlesQuery> | null, config?: SWRConfiguration<ArticleSummary[]>) =>
-    useSWR(query ? getArticlesUrl(query) : null, () => apiGetArticles(query!), { keepPreviousData: true, ...config })
+    useSWR(query ? getArticlesUrl(query) : null, () => apiGetArticles(query!), {
+        keepPreviousData: true,
+        ...useServerFirstLoad(query ? getArticlesUrl(query) : null, config),
+    })
 
 export const getArticleUrl = (articleId: string) => `/articles/${articleId}`
 
@@ -129,7 +133,12 @@ export const apiGetCollections = async (query: { clientId?: string; productId?: 
 export const useSWRCollections = (
     query: { clientId?: string; productId?: string } | null,
     config?: SWRConfiguration<KnowledgeCollection[]>,
-) => useSWR(query ? getCollectionsUrl(query) : null, () => apiGetCollections(query!), config)
+) =>
+    useSWR(
+        query ? getCollectionsUrl(query) : null,
+        () => apiGetCollections(query!),
+        useServerFirstLoad(query ? getCollectionsUrl(query) : null, config),
+    )
 
 export interface CollectionDetail {
     collection: KnowledgeCollection

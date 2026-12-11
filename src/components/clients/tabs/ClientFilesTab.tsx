@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import Button from '@/components/ui/Button'
 import Checkbox from '@/components/ui/Checkbox'
 import Tag from '@/components/ui/Tag'
-import { toastError, toastSuccess } from '@/components/ui/toast/toast'
+import { toastClear, toastError, toastSuccess } from '@/components/ui/toast/toast'
 import ConfirmDialog from '@/components/shared/ConfirmDialog'
 import Dropdown from '@/components/ui/Dropdown'
 import Segment from '@/components/ui/Segment'
@@ -30,6 +30,7 @@ import {
     ListViewIcon,
     LockedIcon,
     MoreIcon,
+    RestoreIcon,
     UploadIcon,
 } from '@/configs/icons.config'
 import {
@@ -53,6 +54,7 @@ import { useProductsStore } from '@/stores/AppStores'
 import { formatDate } from '@/utils/dates'
 import { tryGetErrorMessage } from '@/utils/errors'
 import useSession from '@/utils/hooks/useSession'
+import useUrlChoice from '@/utils/hooks/useUrlChoice'
 import {
     buildStatusLabel,
     buildStatusTagClass,
@@ -62,6 +64,8 @@ import {
 
 const { THead, TBody, Tr, Th, Td } = Table
 
+const VIEW_CHOICES: readonly FileBrowserView[] = ['grid', 'list']
+
 interface ClientFilesTabProps {
     client: { id: string; name: string; productIds: string[] }
 }
@@ -69,7 +73,8 @@ interface ClientFilesTabProps {
 /**
  * The client page's "Builds & files" tab: the client's own folder. Project files (docs/, and sync/ for sync
  * material) and numbered builds (v01, v02 …) with scripts/, pbip/, docs/, tests/ and BUILD_MANIFEST.md.
- * Every file keeps its versions; delivered builds are frozen.
+ * Every file keeps its versions; delivered builds are frozen. Tiles or a list is kept in the URL (`?files=list`); a
+ * deleted file's toast offers Undo.
  */
 export default function ClientFilesTab({ client }: ClientFilesTabProps) {
     const { can } = useSession()
@@ -87,7 +92,7 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
     const [busy, setBusy] = useState(false)
     // Where the browser is: null = the top (project files and builds as folders)
     const [place, setPlace] = useState<{ buildId: string | null; folder: string } | null>(null)
-    const [view, setView] = useState<FileBrowserView>('grid')
+    const [view, setView] = useUrlChoice<FileBrowserView>('files', VIEW_CHOICES, 'grid')
 
     if (error && !data) {
         return (
@@ -107,11 +112,12 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
     const isWritable = (file: ClientFile) => canManage && (buildOf(file)?.status ?? 'in_progress') === 'in_progress'
     const deletedCount = data.files.filter((f) => f.deletedAt).length
 
-    const run = async (action: () => Promise<unknown>, success: string, failure: string) => {
+    /** Runs `action` with progress, then toasts `success` (null: the caller toasts) or `failure` */
+    const run = async (action: () => Promise<unknown>, success: ReactNode, failure: string) => {
         setBusy(true)
         try {
             await action()
-            toastSuccess(success)
+            if (success) toastSuccess(success)
             refresh()
             return true
         } catch (e) {
@@ -120,6 +126,33 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
         } finally {
             setBusy(false)
         }
+    }
+
+    // Hidden, not removed: the toast's Undo brings it straight back
+    const deleteFile = async (file: ClientFile) => {
+        const deleted = await run(() => apiDeleteClientFile(client.id, file.id), null, 'The file couldn’t be deleted.')
+        if (!deleted) return
+        setDeletingFile(null)
+        const shown = toastSuccess(
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>{fileNameOf(file.path)} deleted.</span>
+                <Button
+                    size="xs"
+                    icon={<RestoreIcon />}
+                    onClick={() => {
+                        void shown.then(toastClear)
+                        void run(
+                            () => apiUndeleteClientFile(client.id, file.id),
+                            `Brought back ${file.path}.`,
+                            'The file couldn’t be brought back. Show deleted files and try again.',
+                        )
+                    }}
+                >
+                    Undo
+                </Button>
+            </span>,
+            { duration: 8000 },
+        )
     }
 
     const actions = {
@@ -455,14 +488,7 @@ export default function ClientFilesTab({ client }: ClientFilesTabProps) {
                 title={`Delete ${deletingFile?.path ?? ''}?`}
                 confirmText="Delete"
                 loading={busy}
-                onConfirm={() =>
-                    deletingFile &&
-                    void run(
-                        () => apiDeleteClientFile(client.id, deletingFile.id),
-                        `${deletingFile.path} deleted. Show deleted files to bring it back.`,
-                        'The file couldn’t be deleted.',
-                    ).then((ok) => ok && setDeletingFile(null))
-                }
+                onConfirm={() => deletingFile && void deleteFile(deletingFile)}
             >
                 <p>The file is hidden but its versions are kept, so you can bring it back.</p>
                 {deletingFile?.isSync && (

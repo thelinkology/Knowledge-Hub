@@ -411,7 +411,7 @@ function IssueView({ issue }: { issue: ClientIssue }) {
                             </div>
                         </>
                     ) : issue.description.trim() ? (
-                        <MarkdownContent className="text-gray-600 dark:text-gray-300">
+                        <MarkdownContent className="text-gray-600 dark:text-gray-300" images="internal">
                             {issue.description}
                         </MarkdownContent>
                     ) : (
@@ -432,6 +432,7 @@ function IssueView({ issue }: { issue: ClientIssue }) {
                                 fileName: file.fileName,
                                 sizeBytes: file.sizeBytes,
                                 href: getIssueAttachmentDownloadHref(issue.id, file.id),
+                                previewUrl: file.previewUrl,
                             })),
                         }))}
                         error={comments.error}

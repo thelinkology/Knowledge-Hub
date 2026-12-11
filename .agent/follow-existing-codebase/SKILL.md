@@ -121,8 +121,10 @@ Roles: `viewer`, `editor`, `admin` (`profiles.role`, set only by admins; new acc
 8. **Audit** consequential changes with `recordAudit()` (roles, invites, publishing, deletions, BRD generation, keys).
    In actions a personal key can reach, pass the `SessionUser` (not `user.id`) so the key is recorded.
    Separately, client work (tasks, issues, files, builds, decisions, events) is written to the client's **activity
-   log** with `recordActivity()` (never throws; `shared_with_client` only for issue activity). Add a line there
-   when a new client-workspace change lands.
+   log** with `recordActivity()` (never throws; `shared_with_client` only for issue activity; pass all of a save's
+   entries as one array). Add a line there when a new client-workspace change lands. Where the page doesn't read
+   the log back straight away, `recordActivityAfterResponse()` writes it after the response (Next's `after()`,
+   best-effort); audit lines stay before the response.
 9. **Uploads** never pass through our functions (Vercel's 4.5 MB body limit): the server issues a one-time signed
    upload URL for a path it chooses, then reads the stored bytes back and checks them (`checkImageUpload`)
    before keeping the file. Images are served via `/api/media/[id]` (signed in → short-lived signed URL).
@@ -193,8 +195,10 @@ src/
 - React 19: `ref` is a prop; ids from `useId`; no `Date.now()`/`Math.random()` in render
 - Imports always `@/…`; `import { type X }` for types; no barrels except `ui/*/index`
 - Plain **Card**s, tables and Microsoft Learn-style reading layouts. Content stays calm and readable.
-- Dense pages (article reader, issue detail, workload) sit on the muted grey canvas: call `useMutedCanvas()`
+- Dense pages (article reader, asset reader, issue detail, workload) sit on the muted grey canvas: call `useMutedCanvas()`
   (`utils/hooks/usePageCanvas`) and put the content in white cards; the layout does the rest
+- What concerns one person (mentions, their issues) is Home's "Updates for you" (`getMyUpdates` → `activity_for_person`,
+  scoped in SQL); reporting an issue notifies no one, so never toast that the team "has been told"
 - Comments with @mentions: reuse `shared/CommentThread` (+ `MentionTextarea` / `MentionText`, `utils/mentions`);
   pass `files` to let comments carry pasted screenshots (upload them first, then send their ids with the comment)
 - The client page's tabs are grouped (`clients/detail/ClientSectionNav`: Overview · Work · Delivery ·
@@ -219,7 +223,16 @@ Use it inside a react-hook-form `FormProvider` with `name="<field>"`. New block 
 
 - Stores: `createResourceStore<T>()` (single) / `createKeyedResourceStore<T>()` (per id) in
   `stores/createResourceStore.ts`
-- A provider calls the hook and `useSyncResource(swr, { setData, setLoading, setError, setRefresh })`
+- A provider calls the hook and `useSyncResource(swr, { setData, setLoading, setError, setRefresh })` (data goes in
+  before paint, so a server first load never flashes the loading state)
+- **page.tsx fetches the first load and passes it as `fallbackData`**: it calls the same server action as the API
+  route, with the same session user and default query (independent reads in one `Promise.all`; Dates cross the RSC
+  boundary as they are), and gives it to the provider (`<HomeSWRProvider overview products>`). Only what the first
+  screen shows (not tab data); a provider whose query lives in the browser passes it only while that query is the
+  default one. The service hook wraps its options in `useServerFirstLoad(key, config)`: nothing cached → the server
+  copy shows, isn't fetched again and is cached; a copy cached earlier wins and refreshes on mount
+- Page-local SWR (no store): the provider puts the server copy in `<SWRConfig value={{ fallback: { [key]: data } }}>`
+  under the exact key the page's hook builds (`IssuesSWRProvider`, `WorkloadSWRProvider`, `KnowledgeBrowseSWRProvider`)
 - After a mutation: call the store's `refresh()` (or `setData` with the server's response)
 - Exception: page-local lists no other component shares (a filtered table) may read SWR directly
 
@@ -241,6 +254,8 @@ Routes stay thin. Writes from other origins are blocked by `apiHandler` (Origin 
   `check(result, 'save …')` for writes; `toAppError` for RPC errors. The context string completes "Couldn’t …"
 - SQL `raise exception 'CODE'` → typed errors in `KNOWN_ERRORS` (`server/data/supabase/errors.ts`)
 - Map rows → app types in `mappers.ts` (camelCase, `Date`s); the browser never sees raw rows
+- Independent checks and reads run together with `allInOrder([...])` (`utils/promises`): the error thrown is the
+  earliest step's, so "not found" still wins; nothing read is returned (or signed) until the access check passed
 - Embedded selects with two FKs to the same table name the FK: `creator:profiles!articles_created_by_fkey(display_name)`
 - Typed errors from `@/@types/errors`: `DataError` 400, `UnauthorizedError` 401, `ForbiddenError` 403,
   `NotFoundError` 404, `ConflictError` 409, `TooManyRequestsError` 429, `ServiceUnavailableError` 503
@@ -285,15 +300,34 @@ const form = useForm<ClientInput>({ resolver: zodResolver(ClientSchema), default
 - Icons only from `@/configs/icons.config` (semantic names; nav keys in the default map)
 - Printing: add `no-print` to chrome; BRDs and articles must print cleanly (Print / Save as PDF)
 
+### Keeping pages calm (list and browse pages)
+- Filters: search plus `Select`s (and a grid/list `Segment`) in one row; kinds with counts may be tabs (the Library)
+- In a folder browser the top level shows folders; loose items wait behind a collapsed line
+- One surface per item: a border **or** a shadow at rest (borders here; a soft shadow only on hover). Lists sit on one
+  card with `divide-y` rows, never a card per row
+- A card carries an icon, a title, at most two lines of summary and **one** quiet meta line; details live on the item's page
+- Row and card actions go in a "…" `Dropdown` (open, move, delete), never a lone arrow icon that reads as "open";
+  anything done by dragging (a board card) is also offered there ("Move to …"), so it works without a mouse
+- Numbers, dates and counts use `tabular-nums`; tags stay neutral unless the colour means a status
+- Motion: 150–250 ms, ease-out, `transform`/`opacity` only, always behind `prefers-reduced-motion`
+- View choices that people come back to (folder, grid/list, tab, a filter) live in the URL (`history.replaceState`):
+  `useUrlChoice(name, choices, fallback)` (`utils/hooks/useUrlChoice`, on `utils/urlParams`) keeps the page's other
+  params and drops a choice at its default; give each choice its own param name
+
 ---
 
 ## UX Conventions
 
-- Every async action shows progress (`loading`) and ends in a toast (`toastSuccess` / `toastError(msg, error)`)
+- Every async action shows progress (`loading`) and ends in a toast (`toastSuccess` / `toastError(msg, error)`); success
+  toasts last 4 s, toasts are announced (`role="status"` / `"alert"`)
 - Errors say what happened **and what to do next**; empty states explain why and offer the next step
-- Destructive actions use `ConfirmDialog` (`warning`/`danger`) and say what can't be undone
+- Destructive actions use `ConfirmDialog` (`warning`/`danger`) and say what can't be undone; a soft delete's success
+  toast also offers **Undo** (a `Button` in the toast, `toastClear` on click; see `ClientFilesTab`)
 - Editors: Ctrl/Cmd+S saves, unsaved-changes guard, a publish checklist, version history where content is versioned
-- Accessibility: native inputs, labels, `aria-*` on state, keyboard navigation, skip link, AA contrast
+- Accessibility: native inputs, labels, `aria-*` on state, keyboard navigation (every `Button` shows a focus ring), skip
+  link, AA contrast
+- Heavy, rarely opened UI (tabs, dialogs with the editor) loads with `next/dynamic`, preloaded on hover/focus
+- Text from outside the team (a client's issue, a Chat answer) renders with `MarkdownContent images="internal"`
 - Responsive: mobile first; tables scroll horizontally; layouts collapse to one column
 
 ---

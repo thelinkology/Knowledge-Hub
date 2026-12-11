@@ -5,8 +5,8 @@ import type { Element, ElementContent } from 'hast'
 import VideoEmbed from './markdown/VideoEmbed'
 import remarkCallouts from './markdown/remarkCallouts'
 import rehypeHeadingIds from './markdown/rehypeHeadingIds'
-import { BestPracticeIcon, InfoIcon, WarningIcon } from '@/configs/icons.config'
-import { CALLOUT_TYPES, calloutLabel, parseVideoUrl, type CalloutType } from '@/utils/media'
+import { BestPracticeIcon, ImageIcon, InfoIcon, WarningIcon } from '@/configs/icons.config'
+import { CALLOUT_TYPES, calloutLabel, imageHost, isInternalImage, parseVideoUrl, type CalloutType } from '@/utils/media'
 import classNames from '@/utils/classNames'
 
 interface MarkdownContentProps {
@@ -16,6 +16,12 @@ interface MarkdownContentProps {
     internalLinks?: boolean
     /** Give h2/h3 headings ids, for the “In this article” outline */
     headingIds?: boolean
+    /**
+     * `internal`: only images this app serves are loaded; any other shows as a link naming its host. Use it for
+     * text the team doesn't write (a client's issue, a Chat answer), so an image can't report who read it or carry
+     * data off in its address. Default `all`.
+     */
+    images?: 'all' | 'internal'
 }
 
 const REMARK_PLUGINS = [remarkGfm, remarkCallouts]
@@ -39,7 +45,8 @@ const CALLOUT_ICON: Record<CalloutType, React.ReactNode> = {
 
 /**
  * Knowledge content (articles, library assets, BRDs). Markdown (with tables, task lists and bare links)
- * only: raw HTML is not rendered, so content can't inject scripts. Links open in a new tab. Extras:
+ * only: raw HTML is not rendered, so content can't inject scripts. Links open in a new tab; `images="internal"`
+ * keeps outside images from loading. Extras:
  *   ![Title](YouTube/Vimeo link) or a video link on its own line → a click-to-play video
  *   ![Alt](image "Caption")                                     → an image with a caption
  *   > [!TIP] / [!NOTE] / [!IMPORTANT] / [!WARNING]              → a callout box
@@ -49,6 +56,7 @@ export default function MarkdownContent({
     className,
     internalLinks = true,
     headingIds,
+    images = 'all',
 }: MarkdownContentProps) {
     const components: Components = {
         p: ({ node, children: content }) => {
@@ -87,6 +95,21 @@ export default function MarkdownContent({
                 )
             }
             if (!url) return null
+            if (images === 'internal' && !isInternalImage(url)) {
+                return (
+                    <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        referrerPolicy="no-referrer"
+                        className="not-prose inline-flex items-center gap-1 rounded-md bg-gray-100 px-1.5 py-0.5 text-xs font-semibold text-gray-600 no-underline dark:bg-gray-800 dark:text-gray-300"
+                        title={`Image from ${imageHost(url)}, not loaded. Opens in a new tab.`}
+                    >
+                        <ImageIcon aria-hidden />
+                        {alt || 'Image'} ({imageHost(url)})
+                    </a>
+                )
+            }
 
             return <img src={url} alt={alt ?? ''} title={title} loading="lazy" decoding="async" />
         },

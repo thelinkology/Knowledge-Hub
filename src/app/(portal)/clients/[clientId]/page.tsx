@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { ClientSWRProvider } from '@/components/clients/ClientsSWRProviders'
 import ClientClientPage from '@/components/clients/detail/ClientClientPage'
 import { getClient } from '@/server/actions/clients'
+import { getProducts } from '@/server/actions/products'
 import { requirePagePermission } from '@/server/actions/auth'
 import { isNotFound } from '@/server/utils/errors'
 import { isUuid } from '@/utils/ids'
@@ -19,16 +20,16 @@ export default async function ClientPage({ params }: ClientPageProps) {
     const { clientId } = await params
     if (!isUuid(clientId)) notFound()
 
-    let client
-    try {
-        client = await getClient(clientId, user)
-    } catch (error) {
-        if (isNotFound(error)) notFound()
-        throw error
-    }
+    const [client, products] = await Promise.all([
+        getClient(clientId, user).catch((error: unknown) => {
+            if (isNotFound(error)) notFound()
+            throw error
+        }),
+        getProducts(),
+    ])
 
     return (
-        <ClientSWRProvider clientId={clientId} client={client}>
+        <ClientSWRProvider clientId={clientId} client={client} products={products}>
             <ClientClientPage clientId={clientId} />
         </ClientSWRProvider>
     )

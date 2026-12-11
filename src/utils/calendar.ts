@@ -133,6 +133,21 @@ const compareOccurrences = <T extends CalendarSpan>(a: Occurrence<T>, b: Occurre
     (a.item.startTime ?? '').localeCompare(b.item.startTime ?? '') ||
     a.key.localeCompare(b.key)
 
+/**
+ * The first occurrence across `items` that starts on `today` or later (one already under way doesn't count);
+ * null when nothing is left. On the same day: all day first, then by start time.
+ */
+export function nextOccurrence<T extends RepeatingSpan>(items: readonly T[], today: string): Occurrence<T> | null {
+    let next: Occurrence<T> | null = null
+    for (const item of items) {
+        const lastStart = item.repeat !== 'none' && item.repeatUntil ? item.repeatUntil : item.startsOn
+        if (lastStart < today) continue
+        const first = occurrences(item, today, lastStart).find((o) => o.startsOn >= today)
+        if (first && (!next || compareOccurrences(first, next) < 0)) next = first
+    }
+    return next
+}
+
 /** An occurrence's bar in a week row: from column `startCol` (0 = Sunday) for `span` days, on lane `lane` */
 export interface WeekSegment<T extends CalendarSpan> {
     occurrence: Occurrence<T>

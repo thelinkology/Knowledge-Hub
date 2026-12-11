@@ -5,6 +5,7 @@ import { useSWRProducts } from '@/services/clients'
 import { useArticleViewStore, useProductsStore } from '@/stores/AppStores'
 import useSyncResource from '@/utils/hooks/useSyncResource'
 import type { ArticleView } from '@/@types/knowledge/Article'
+import type { Product } from '@/@types/products/Product'
 import type { ProviderProps } from '@/@types/common'
 
 interface ArticleSWRProviderProps extends ProviderProps {
@@ -23,9 +24,14 @@ export default function ArticleSWRProvider({ articleId, view, children }: Articl
     return <ProductsSWRProvider>{children}</ProductsSWRProvider>
 }
 
+interface ProductsSWRProviderProps extends ProviderProps {
+    /** Server-rendered first load (product cards and tags show without waiting) */
+    products?: Product[]
+}
+
 /** Products (reference data) → useProductsStore. Wrap any page that shows product tags or pickers. */
-export function ProductsSWRProvider({ children }: ProviderProps) {
-    const swr = useSWRProducts()
+export function ProductsSWRProvider({ products, children }: ProductsSWRProviderProps) {
+    const swr = useSWRProducts({ fallbackData: products })
     const setData = useProductsStore((s) => s.setData)
     const setLoading = useProductsStore((s) => s.setLoading)
     const setError = useProductsStore((s) => s.setError)

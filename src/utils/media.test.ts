@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { imageMarkdown, parseVideoUrl, readingStats, videoMarkdown } from './media'
+import { imageHost, imageMarkdown, isInternalImage, parseVideoUrl, readingStats, videoMarkdown } from './media'
 
 describe('video links', () => {
     it('recognises YouTube watch, share, shorts and embed links', () => {
@@ -51,5 +51,33 @@ describe('lesson Markdown helpers', () => {
             words: 4,
             minutes: 1,
         })
+    })
+})
+
+describe('internal images', () => {
+    it("accepts this app's own paths and inline images", () => {
+        expect(isInternalImage('/api/media/7d1c0c5e-2c1a-4a43-9f2f-0f3c6c7b8a11')).toBe(true)
+        expect(isInternalImage('/images/logo.png')).toBe(true)
+        expect(isInternalImage('data:image/png;base64,iVBORw0KGgo=')).toBe(true)
+    })
+
+    it('refuses anything that loads from another server', () => {
+        for (const src of [
+            'https://evil.example/pixel.png?d=secret',
+            'http://evil.example/a.png',
+            '//evil.example/a.png',
+            '/\\evil.example/a.png',
+            '/\t/evil.example',
+            'data:image/svg+xml;base64,PHN2Zz4=',
+            'javascript:alert(1)',
+            '',
+        ]) {
+            expect(isInternalImage(src), src).toBe(false)
+        }
+    })
+
+    it('names the host an outside image would come from', () => {
+        expect(imageHost('https://cdn.example.com/a.png?x=1')).toBe('cdn.example.com')
+        expect(imageHost('not a url')).toBe('not a url')
     })
 })
