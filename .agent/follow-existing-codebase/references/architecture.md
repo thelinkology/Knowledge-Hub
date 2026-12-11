@@ -1,6 +1,6 @@
 # Codebase Architecture Reference
 
-Detailed reference for **Knowledge Hub**. Read [SKILL.md](../SKILL.md) first for the rules; this file explains
+Detailed reference for **Athena**. Read [SKILL.md](../SKILL.md) first for the rules; this file explains
 *where things are and how they connect*. Paths are relative to `src/` unless stated otherwise.
 
 ---
@@ -235,7 +235,7 @@ assets/styles/
 ├── knowledge/      _diagram.css (component colours `.diagram-color-*`, canvas, export overrides), _content.css (reader + editor: figures, callouts, video facade, editor tables),
 │                   _products.css (product themes, print rules)
 ├── vendors/        simplebar
-└── others/         _animations.css (reduced-motion aware; page skeleton), _hero.css (HeroBackdrop), _welcome.css, _calendar.css (days outside the month), _gantt.css (Gantt bars: status gradients, hover lift, grow-in, overdue slip line)
+└── others/         _animations.css (reduced-motion aware; page skeleton), _hero.css (HeroBackdrop), _welcome.css, _calendar.css (days outside the month), _gantt.css (Gantt bars: status gradients, hover lift, grow-in, overdue slip line), _brand.css (the logo's app-icon tile `brand-tile`; side-nav tones `nav-tone-*`, `nav-icon` / `nav-icon-active`, `nav-ink`, `nav-bar`)
 ```
 
 ---

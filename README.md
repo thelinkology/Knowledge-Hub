@@ -1,4 +1,4 @@
-# Knowledge Hub
+# Athena
 
 A Microsoft Learn-style knowledge hub for the delivery team, where **everything connects to a client**:
 

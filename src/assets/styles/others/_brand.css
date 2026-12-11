@@ -1,0 +1,152 @@
+/*
+ * Brand: the logo's app-icon tile (template/Logo), and the side navigation's colours. Each nav item has a tone
+ * (configs/navigation.config `navigationTone`): plain grey at rest, tinted on hover, and on the current page its
+ * icon sits on a tile in the tone's gradient, with the bar and label in the tone's ink.
+ */
+@layer components {
+    .brand-tile {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        background-image: linear-gradient(135deg, var(--brand-tile-from), var(--brand-tile-to));
+        box-shadow:
+            inset 0 1px 0 rgb(255 255 255 / 0.22),
+            0 2px 6px -2px color-mix(in srgb, var(--brand-tile-to) 60%, transparent);
+    }
+
+    .nav-tone-blue {
+        --nav-from: #38bdf8;
+        --nav-to: #2563eb;
+        --nav-ink: #2563eb;
+    }
+    .nav-tone-violet {
+        --nav-from: #a78bfa;
+        --nav-to: #7c3aed;
+        --nav-ink: #7c3aed;
+    }
+    .nav-tone-teal {
+        --nav-from: #2dd4bf;
+        --nav-to: #0d9488;
+        --nav-ink: #0f766e;
+    }
+    .nav-tone-amber {
+        --nav-from: #fbbf24;
+        --nav-to: #ea580c;
+        --nav-ink: #c2410c;
+    }
+    .nav-tone-rose {
+        --nav-from: #fb7185;
+        --nav-to: #e11d48;
+        --nav-ink: #e11d48;
+    }
+    .nav-tone-green {
+        --nav-from: #34d399;
+        --nav-to: #059669;
+        --nav-ink: #047857;
+    }
+    .nav-tone-pink {
+        --nav-from: #f472b6;
+        --nav-to: #c026d3;
+        --nav-ink: #c026d3;
+    }
+    .nav-tone-cyan {
+        --nav-from: #22d3ee;
+        --nav-to: #0891b2;
+        --nav-ink: #0e7490;
+    }
+    .nav-tone-indigo {
+        --nav-from: #818cf8;
+        --nav-to: #4f46e5;
+        --nav-ink: #4f46e5;
+    }
+    .nav-tone-slate {
+        --nav-from: #94a3b8;
+        --nav-to: #475569;
+        --nav-ink: #475569;
+    }
+
+    /* Dark: lighter inks so labels keep their contrast on the navy */
+    .dark .nav-tone-blue {
+        --nav-ink: #60a5fa;
+    }
+    .dark .nav-tone-violet {
+        --nav-ink: #a78bfa;
+    }
+    .dark .nav-tone-teal {
+        --nav-ink: #2dd4bf;
+    }
+    .dark .nav-tone-amber {
+        --nav-ink: #fbbf24;
+    }
+    .dark .nav-tone-rose {
+        --nav-ink: #fb7185;
+    }
+    .dark .nav-tone-green {
+        --nav-ink: #34d399;
+    }
+    .dark .nav-tone-pink {
+        --nav-ink: #f0abfc;
+    }
+    .dark .nav-tone-cyan {
+        --nav-ink: #22d3ee;
+    }
+    .dark .nav-tone-indigo {
+        --nav-ink: #a5b4fc;
+    }
+    .dark .nav-tone-slate {
+        --nav-ink: #cbd5e1;
+    }
+
+    .nav-icon {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.625rem;
+        transition:
+            color 0.18s ease,
+            background-color 0.18s ease,
+            box-shadow 0.18s ease,
+            transform 0.18s ease;
+    }
+
+    .nav-link:hover .nav-icon:not(.nav-icon-active) {
+        color: var(--nav-ink);
+    }
+
+    .nav-icon-active {
+        background-image: linear-gradient(135deg, var(--nav-from), var(--nav-to));
+        color: white;
+        box-shadow:
+            inset 0 1px 0 rgb(255 255 255 / 0.25),
+            0 4px 10px -4px var(--nav-to);
+    }
+
+    /* The open menu's current page: the whole row tinted in its tone, the label bold in the tone's ink */
+    .menu-item.nav-item-active,
+    .menu-item.nav-item-active:hover {
+        background-color: color-mix(in srgb, var(--nav-to) 11%, transparent);
+        color: var(--nav-ink);
+        font-weight: 700;
+    }
+
+    .dark .menu-item.nav-item-active,
+    .dark .menu-item.nav-item-active:hover {
+        background-color: color-mix(in srgb, var(--nav-from) 16%, transparent);
+    }
+
+    .nav-ink {
+        color: var(--nav-ink);
+    }
+
+    .nav-bar {
+        background-image: linear-gradient(180deg, var(--nav-from), var(--nav-to));
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .nav-link:hover .nav-icon {
+        transform: translateY(-1px);
+    }
+}

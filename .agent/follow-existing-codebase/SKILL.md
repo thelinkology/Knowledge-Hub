@@ -1,7 +1,7 @@
 ---
 name: follow-existing-codebase
 description: >-
-  Follow the Knowledge Hub (client knowledge management: Next.js 16 App Router + Supabase + Vercel, Ecme UI)
+  Follow Athena (client knowledge management: Next.js 16 App Router + Supabase + Vercel, Ecme UI)
   architecture, coding style, component patterns, security model and design system when implementing new
   features, pages, components, API routes, server actions, SQL migrations or agent (Copilot Studio) endpoints.
   Activate this skill for any development task that adds or modifies code in the repository. It ensures
@@ -9,7 +9,7 @@ description: >-
   existing codebase.
 ---
 
-# Follow Existing Codebase — Knowledge Hub
+# Follow Existing Codebase — Athena
 
 > **Core Principle:** Before creating anything new, search for something that already exists.
 > Reuse it if possible. If it cannot be reused directly, extend or compose it. Only create
@@ -18,7 +18,7 @@ description: >-
 > **Trust Principle:** The browser is never trusted. Permissions, publishing rules, BRD generation and what an
 > agent may read are decided on the server; the database enforces read scoping with RLS.
 
-Knowledge Hub is a Microsoft Learn-style knowledge base for a delivery team where **everything connects to a
+Athena is a Microsoft Learn-style knowledge base for a delivery team where **everything connects to a
 client**: knowledge articles (grouped in collections), a library of reusable assets (scripts, flows, reference
 architectures, demo assets), discovery intakes with IF/ELSE rules (gotchas, best practices), and generated
 customer-facing and internal BRDs. Published knowledge is exposed read-only to a Copilot Studio agent through
@@ -138,7 +138,8 @@ Roles: `viewer`, `editor`, `admin` (`profiles.role`, set only by admins; new acc
 
 ```
 supabase/migrations/   → Ordered SQL: schema + RLS + functions, reference data
-scripts/               → generate-db-types.mjs (PGlite → src/@types/supabase/database.types.ts)
+scripts/               → generate-db-types.mjs (PGlite → src/@types/supabase/database.types.ts), generate-brand-assets.mjs
+                         (the Seek mark → favicon, app icons, lockups, link preview in public/ and public/brand/)
 tests/db/              → PGlite tests for SQL functions and RLS (testDb.ts shims Supabase's auth schema)
 src/
 ├── @types/            → Types, zod schemas, *Options maps, one folder per entity; supabase/database.types.ts (generated)
@@ -295,6 +296,10 @@ const form = useForm<ClientInput>({ resolver: zodResolver(ClientSchema), default
   `tailwind.config.ts`. The primary family (`primary`, `-deep`, `-mild`, `-subtle`, `neutral`) is also applied at
   runtime from `configs/preset-theme-schema.config.ts` — keep the two in step
 - Product colours: `product-theme-*` + `product-tag` / `product-accent` (`knowledge/_products.css`, via `ProductTag`)
+- Brand: the app is **Athena** (`portalName` in `configs/app.config`); the logo is the Seek mark (`template/Logo`:
+  `LogoMark` tile or plain, `--brand-*` tokens). Change the mark in `Logo.tsx` **and** `scripts/generate-brand-assets.mjs`,
+  then run the script. Side-nav items have a tone (`navigationTone` in `configs/navigation.config`, `others/_brand.css`):
+  grey at rest, tinted on hover, a gradient tile on the current page — a new nav item gets a tone there
 - Always add `dark:` variants; light is the default theme, dark must stay accessible
 - Radius: `rounded-lg` small, `rounded-xl` controls, `rounded-2xl` cards/panels/dialogs
 - Icons only from `@/configs/icons.config` (semantic names; nav keys in the default map)

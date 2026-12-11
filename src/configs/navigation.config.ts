@@ -92,4 +92,28 @@ const navigationConfig: NavigationTree[] = [
     ]),
 ]
 
+/** A nav item's colour (others/_brand.css): grey at rest, its tone on hover and on the current page */
+export type NavTone = 'blue' | 'violet' | 'teal' | 'amber' | 'rose' | 'green' | 'pink' | 'cyan' | 'indigo' | 'slate'
+
+export const navigationTone: Record<string, NavTone> = {
+    home: 'blue',
+    knowledge: 'violet',
+    library: 'teal',
+    clients: 'amber',
+    issues: 'rose',
+    workload: 'green',
+    chat: 'pink',
+    intakes: 'cyan',
+    brds: 'indigo',
+    users: 'blue',
+    products: 'amber',
+    'admin-intake': 'teal',
+    'agent-instructions': 'violet',
+    integrations: 'cyan',
+    audit: 'slate',
+}
+
+/** The tone's class for an item (slate for one not listed) */
+export const navToneClass = (key: string) => `nav-tone-${navigationTone[key] ?? 'slate'}`
+
 export default navigationConfig

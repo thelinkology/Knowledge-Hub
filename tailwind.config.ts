@@ -41,6 +41,8 @@ const config: Config = {
                 'info-subtle': 'var(--info-subtle)',
                 warning: 'var(--warning)',
                 'warning-subtle': 'var(--warning-subtle)',
+                'brand-ink': 'var(--brand-ink)',
+                'brand-accent': 'var(--brand-accent)',
                 folder: 'var(--folder)',
                 'file-pdf': 'var(--file-pdf)',
                 'file-sheet': 'var(--file-sheet)',

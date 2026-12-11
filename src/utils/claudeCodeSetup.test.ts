@@ -83,7 +83,7 @@ describe('composeKbSyncScript', () => {
     it('keeps the product name on one comment line', () => {
         const odd = composeKbSyncScript({ productCode: 'acterys', productName: 'Acterys\nimport os; os.remove("x")' })
         expect(odd.split('\n')[0]).toBe(
-            '# Copies the Acterys import os; os.remove("x") knowledge base from the Knowledge Hub into kb/. Written by the hub\'s',
+            '# Copies the Acterys import os; os.remove("x") knowledge base from Athena into kb/. Written by the hub\'s',
         )
         expect(odd.split('\n').some((line) => line.startsWith('import os;'))).toBe(false)
     })

@@ -60,7 +60,7 @@ export const authMessages = {
      */
     confirmLink: {
         signIn: {
-            title: 'Sign in to Knowledge Hub',
+            title: 'Sign in to Athena',
             body: 'Press the button to finish signing in.',
             submit: 'Sign in',
         },

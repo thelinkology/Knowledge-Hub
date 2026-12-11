@@ -239,7 +239,7 @@ export const kbSourceHref = (productCode: string, path: string) =>
 
 /**
  * Relative links between files ("../security/model.md#rules", "scripts/01.sql") point at the hub instead,
- * so they keep working in Knowledge Hub and for agents. Web links, mail links, anchors on the same page
+ * so they keep working in Athena and for agents. Web links, mail links, anchors on the same page
  * and code are left alone.
  */
 export function rewriteKbLinks(markdown: string, path: string, productCode: string) {

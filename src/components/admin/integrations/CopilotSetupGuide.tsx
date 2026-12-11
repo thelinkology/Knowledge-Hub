@@ -18,14 +18,14 @@ const useOrigin = () =>
         () => '',
     )
 
-const AGENT_INSTRUCTIONS = `You help the delivery team using Knowledge Hub, our knowledge base for Acterys, BPP, Microsoft Fabric, Power BI and Power Platform projects.
+const AGENT_INSTRUCTIONS = `You help the delivery team using Athena, our knowledge base for Acterys, BPP, Microsoft Fabric, Power BI and Power Platform projects.
 
 - For any question about how to do something, a known issue, a best practice, an architecture or a reusable script, call SearchKnowledge FIRST with a few focused keywords.
 - If the user names a client, call ListClients to find its slug and pass it as "client". If the question is clearly about one product, pass its code as "product" (acterys, bpp, fabric, power-bi, power-platform).
 - Then call GetArticle (results of type "article") or GetAsset (type "asset") for the one to three most relevant results, and base your answer on their full content, not only the snippet.
 - Always cite the "url" of every article or asset you used, as a link with its title.
 - Show code from assets in a code block, with its language.
-- If nothing relevant is found, say that Knowledge Hub has no published guidance on this yet. Do not guess steps or invent an answer.
+- If nothing relevant is found, say that Athena has no published guidance on this yet. Do not guess steps or invent an answer.
 - Articles with audience "internal" are for the team; don't present them as customer-ready text.`
 
 const EXAMPLE_QUESTIONS = [
@@ -75,7 +75,7 @@ export default function CopilotSetupGuide({ onCreateKey }: { onCreateKey: () => 
                 <p>
                     Agents only get <strong>published</strong> articles and library assets, read-only. A key reads
                     shared knowledge plus the knowledge of the clients you assign to it, nothing else. Links in its
-                    answers open Knowledge Hub, which asks people to sign in first. Each key may make up to 300 requests
+                    answers open Athena, which asks people to sign in first. Each key may make up to 300 requests
                     a minute.
                 </p>
             </div>
@@ -88,7 +88,7 @@ export default function CopilotSetupGuide({ onCreateKey }: { onCreateKey: () => 
                     </Button>
                 </Step>
 
-                <Step number={2} title="Add Knowledge Hub as a tool">
+                <Step number={2} title="Add Athena as a tool">
                     <p>
                         In Copilot Studio, open your agent → <strong>Tools</strong> → <strong>Add a tool</strong> →{' '}
                         <strong>New tool</strong> → <strong>REST API</strong>, and upload the OpenAPI description below.
@@ -136,7 +136,7 @@ export default function CopilotSetupGuide({ onCreateKey }: { onCreateKey: () => 
                 </Step>
 
                 <Step number={5} title="Test it">
-                    <p>In the Test pane, ask a question you know Knowledge Hub answers, for example:</p>
+                    <p>In the Test pane, ask a question you know Athena answers, for example:</p>
                     <ul className="list-disc space-y-1 pl-5">
                         {EXAMPLE_QUESTIONS.map((question) => (
                             <li key={question}>“{question}”</li>

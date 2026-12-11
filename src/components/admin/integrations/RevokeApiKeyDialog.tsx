@@ -43,7 +43,7 @@ export default function RevokeApiKeyDialog({ apiKey, onClose }: RevokeApiKeyDial
             loading={busy}
         >
             <p>
-                Agents using this key stop getting answers from Knowledge Hub straight away (their requests are refused
+                Agents using this key stop getting answers from Athena straight away (their requests are refused
                 with 401). This can’t be undone — to reconnect them, create a new key and update the connection in
                 Copilot Studio.
             </p>

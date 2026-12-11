@@ -1,7 +1,7 @@
 ---
 name: follow-existing-codebase
 description: >-
-  Follow the Knowledge Hub (client knowledge management: Next.js 16 App Router + Supabase + Vercel, Ecme UI)
+  Follow Athena (client knowledge management: Next.js 16 App Router + Supabase + Vercel, Ecme UI)
   architecture, coding style, component patterns, security model and design system when implementing new
   features, pages, components, API routes, server actions, SQL migrations or agent (Copilot Studio) endpoints.
   Activate this skill for any development task that adds or modifies code in the repository. It ensures
@@ -9,7 +9,7 @@ description: >-
   existing codebase.
 ---
 
-# Follow Existing Codebase — Knowledge Hub
+# Follow Existing Codebase — Athena
 
 The full skill lives in `.agent/follow-existing-codebase/` (shared with other coding agents through `AGENTS.md`),
 so there is one source of truth. **Before writing any code, read both files in full:**

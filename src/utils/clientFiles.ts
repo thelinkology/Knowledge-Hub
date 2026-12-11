@@ -273,7 +273,7 @@ const SECRET_RULES: SecretRule[] = [
     { label: 'a GitHub token', pattern: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/g },
     { label: 'a Slack token', pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}/g },
     { label: 'a signed token (JWT)', pattern: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g },
-    { label: 'a Knowledge Hub API key', pattern: /\bkh_[A-Za-z0-9_-]{43}\b/g },
+    { label: 'an Athena API key', pattern: /\bkh_[A-Za-z0-9_-]{43}\b/g },
 ]
 
 const unquote = (value: string) =>

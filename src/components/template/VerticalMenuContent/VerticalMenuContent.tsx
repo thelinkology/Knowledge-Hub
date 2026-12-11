@@ -6,6 +6,7 @@ import Menu from '@/components/ui/Menu'
 import MenuGroup from '@/components/ui/Menu/MenuGroup'
 import MenuItem from '@/components/ui/Menu/MenuItem'
 import navigationIcon, { ExpandIcon } from '@/configs/icons.config'
+import { navToneClass } from '@/configs/navigation.config'
 import { NAV_ITEM_TYPE_TITLE } from '@/constants/navigation.constant'
 import { useNavSectionsStore } from '@/stores/NavSectionsStore'
 import classNames from '@/utils/classNames'
@@ -45,9 +46,22 @@ export default function VerticalMenuContent({
     }
 
     const renderItem = (nav: NavigationTree) => (
-        <MenuItem key={nav.key} eventKey={nav.key}>
-            <Link href={nav.path} className="flex h-full w-full items-center gap-2" onClick={onMenuItemClick}>
-                <span className="text-2xl">{navigationIcon[nav.icon]}</span>
+        <MenuItem
+            key={nav.key}
+            eventKey={nav.key}
+            className={classNames(navToneClass(nav.key), nav.key === routeKey && 'nav-item-active')}
+        >
+            <Link
+                href={nav.path}
+                className={classNames('nav-link flex h-full w-full items-center gap-2.5', navToneClass(nav.key))}
+                onClick={onMenuItemClick}
+            >
+                <span
+                    className={classNames('nav-icon h-8 w-8 text-xl', nav.key === routeKey && 'nav-icon-active')}
+                    aria-hidden
+                >
+                    {navigationIcon[nav.icon]}
+                </span>
                 <span>{nav.title}</span>
             </Link>
         </MenuItem>

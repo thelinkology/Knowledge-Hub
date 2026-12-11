@@ -14,7 +14,13 @@ const bodyFont = Inter({ subsets: ['latin'], variable: '--font-body', display: '
 export const metadata: Metadata = {
     title: { default: portalName, template: `%s · ${portalShortName}` },
     description: `${portalName} — ${portalTagline} Client knowledge, reusable assets and BRDs in one place.`,
-    icons: { icon: '/icon.svg' },
+    // The Seek mark (scripts/generate-brand-assets.mjs makes these, and the web manifest's icons)
+    icons: { icon: '/icon.svg', apple: '/apple-icon.png' },
+    openGraph: {
+        title: portalName,
+        description: portalTagline,
+        images: [{ url: '/brand/og-image.png', width: 1200, height: 630, alt: portalName }],
+    },
 }
 
 export const viewport: Viewport = {

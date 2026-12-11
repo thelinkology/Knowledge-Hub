@@ -28,6 +28,9 @@
 /* The client calendar */
 @import './others/_calendar.css';
 
+/* Brand: the logo tile and the side navigation's colours */
+@import './others/_brand.css';
+
 /* The task Gantt chart */
 @import './others/_gantt.css';
 

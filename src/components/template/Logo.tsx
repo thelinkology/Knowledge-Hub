@@ -10,20 +10,44 @@ export interface LogoProps extends CommonProps {
     size?: number
 }
 
-/** Placeholder mark: an open book with a spark — swap for the company logo (public/ + this file). */
-export function LogoMark({ size = 32, className }: { size?: number; className?: string }) {
+/*
+ * Seek: a magnifying glass with Athena's A in the lens (searching the knowledge base). The lens is a ring (two
+ * circles, evenodd) with its handle; the A is the accent. Same shapes as scripts/generate-brand-assets.mjs,
+ * which makes the favicon, app icons and lockups in public/ — keep the two in step.
+ */
+const circle = (cx: number, cy: number, r: number) =>
+    `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`
+const MARK_BODY = `${circle(27, 27, 19)}${circle(27, 27, 13)}M38.17 43.83L53.17 58.83L58.83 53.17L43.83 38.17Z`
+const MARK_ACCENT = 'M27 17L35.5 36H31L27 27L23 36H18.5Z'
+
+interface LogoMarkProps {
+    size?: number
+    className?: string
+    /** `tile` (default): the app icon, a white glass on the purple tile. `plain`: the glass alone in the brand ink */
+    variant?: 'tile' | 'plain'
+}
+
+/** The brand mark */
+export function LogoMark({ size = 32, className, variant = 'tile' }: LogoMarkProps) {
+    if (variant === 'plain') {
+        return (
+            <svg viewBox="0 0 64 64" width={size} height={size} className={className} aria-hidden>
+                <path d={MARK_BODY} fill="var(--brand-ink)" fillRule="evenodd" />
+                <path d={MARK_ACCENT} fill="var(--brand-accent)" />
+            </svg>
+        )
+    }
     return (
-        <svg viewBox="0 0 40 40" width={size} height={size} className={className} aria-hidden>
-            <rect x="2" y="2" width="36" height="36" rx="9" fill="var(--primary)" />
-            <path
-                d="M10 13.5c3.5-1.5 7-1.2 10 1v14c-3-2.2-6.5-2.5-10-1z M30 13.5c-3.5-1.5-7-1.2-10 1v14c3-2.2 6.5-2.5 10-1z"
-                fill="none"
-                stroke="var(--neutral)"
-                strokeWidth="2"
-                strokeLinejoin="round"
-            />
-            <circle cx="29" cy="9.5" r="2.2" fill="var(--neutral)" />
-        </svg>
+        <span
+            aria-hidden
+            className={classNames('brand-tile', className)}
+            style={{ width: size, height: size, borderRadius: Math.round(size * 0.26) }}
+        >
+            <svg viewBox="0 0 64 64" width={Math.round(size * 0.74)} height={Math.round(size * 0.74)}>
+                <path d={MARK_BODY} fill="var(--brand-on-tile)" fillRule="evenodd" />
+                <path d={MARK_ACCENT} fill="var(--brand-ink-on-tile)" />
+            </svg>
+        </span>
     )
 }
 
@@ -31,7 +55,7 @@ const Logo = ({ type = 'full', className, imgClass, size = 32, style }: LogoProp
     <div className={classNames('logo flex items-center gap-2.5', className)} style={style}>
         <LogoMark size={size} className={imgClass} />
         {type === 'full' && (
-            <span className="text-[15px] font-bold leading-tight text-gray-900 dark:text-gray-50">
+            <span className="text-[15px] leading-tight font-bold text-gray-900 dark:text-gray-50">
                 {portalShortName}
             </span>
         )}

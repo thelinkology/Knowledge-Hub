@@ -82,7 +82,7 @@ const DEFINITIONS: JsonObject = {
             ),
             product: nullableRef('ProductRef', 'The product it is about; null when not product specific.'),
             updatedAt: string('When it was last updated (ISO 8601).', { format: 'date-time' }),
-            url: string('Link to the page in Knowledge Hub. Cite it when you use this result.'),
+            url: string('Link to the page in Athena. Cite it when you use this result.'),
         },
     },
     SearchResponse: {
@@ -109,7 +109,7 @@ const DEFINITIONS: JsonObject = {
             product: nullableRef('ProductRef', 'The product it is about, if any.'),
             tags: { type: 'array', items: { type: 'string' }, description: 'Keywords.' },
             updatedAt: string('Last updated (ISO 8601).', { format: 'date-time' }),
-            url: string('Link to the article in Knowledge Hub. Cite it.'),
+            url: string('Link to the article in Athena. Cite it.'),
             content: string('The full article body in Markdown.'),
             parent: nullableRef(
                 'ArticleRef',
@@ -130,7 +130,7 @@ const DEFINITIONS: JsonObject = {
         properties: {
             id: string('Article id. Pass it to GetArticle.'),
             title: string('Title.'),
-            url: string('Link to the article in Knowledge Hub.'),
+            url: string('Link to the article in Athena.'),
         },
     },
     ArticleChild: {
@@ -140,7 +140,7 @@ const DEFINITIONS: JsonObject = {
             id: string('Article id. Pass it to GetArticle.'),
             title: string('Title.'),
             summary: string('Summary.'),
-            url: string('Link to the article in Knowledge Hub.'),
+            url: string('Link to the article in Athena.'),
         },
     },
     Asset: {
@@ -154,7 +154,7 @@ const DEFINITIONS: JsonObject = {
             product: nullableRef('ProductRef', 'The product it is for, if any.'),
             tags: { type: 'array', items: { type: 'string' }, description: 'Keywords.' },
             updatedAt: string('Last updated (ISO 8601).', { format: 'date-time' }),
-            url: string('Link to the asset in Knowledge Hub. Cite it.'),
+            url: string('Link to the asset in Athena. Cite it.'),
             content: string('How to use the asset, in Markdown.'),
             code: string('The script or code snippet itself (may be empty). Show it in a code block.'),
             codeLanguage: string('Language of `code` (sql, dax, m, python, powershell, json, yaml…), or empty.'),

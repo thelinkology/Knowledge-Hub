@@ -1,7 +1,7 @@
 /** App-wide names and every route path. Components never hard-code URLs — they use these. */
 
-export const portalName = 'Knowledge Hub'
-export const portalShortName = 'Knowledge Hub'
+export const portalName = 'Athena'
+export const portalShortName = 'Athena'
 export const portalTagline = 'Find it. Reuse it. Deliver it.'
 
 // ── Public ──

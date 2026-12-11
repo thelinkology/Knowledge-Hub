@@ -31,7 +31,7 @@ export function composeDecisionLogMarkdown(clientName: string, entries: readonly
     const lines = [
         `# Decision log: ${clientName}`,
         '',
-        `Exported ${today} from Knowledge Hub. Every change is versioned there; this file is a copy.`,
+        `Exported ${today} from Athena. Every change is versioned there; this file is a copy.`,
         '',
         '| ID | Decision | Status | Who | Date | Source | Build | Version |',
         '|---|---|---|---|---|---|---|---|',

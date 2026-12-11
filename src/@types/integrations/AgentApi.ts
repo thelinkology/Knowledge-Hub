@@ -3,7 +3,7 @@ import type { SessionUser } from '@/@types/auth/SessionUser'
 
 /*
  * The read-only agent API (/api/v1, Copilot Studio). Responses are plain JSON with Markdown text; dates are
- * ISO strings; `url` is an absolute link to the page in Knowledge Hub that an agent can cite.
+ * ISO strings; `url` is an absolute link to the page in Athena that an agent can cite.
  */
 
 /**

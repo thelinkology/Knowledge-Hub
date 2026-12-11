@@ -64,7 +64,7 @@ export function composeClaudeMd(input: ClaudeCodeSetupInput): string {
     return [
         `# ${name}: working folder`,
         '',
-        `- Client in the Knowledge Hub: \`${input.clientSlug}\`, product \`${input.productCode}\` (${product}).`,
+        `- Client in Athena: \`${input.clientSlug}\`, product \`${input.productCode}\` (${product}).`,
         '- Hub API: base URL in the `KH_API` environment variable, key in `KH_API_KEY`, sent as the `x-api-key` header. Never print, echo or write the key.',
         '- **The hub is the only source.** Instructions, decisions, builds and the knowledge base all come from it: not from SharePoint, another folder on this laptop, your memory or the chat history.',
         `- Start every session with \`python ${KB_SYNC_FILE}\`, then load \`GET ${contextPathOf(input.clientSlug, input.productCode)}\` and follow the instructions in it.`,
@@ -84,7 +84,7 @@ export function composeClaudeMd(input: ClaudeCodeSetupInput): string {
  * Python's standard library only; the key goes to the hub only (download links need none) and is never printed.
  */
 export function composeKbSyncScript(input: Pick<ClaudeCodeSetupInput, 'productCode' | 'productName'>): string {
-    return `# Copies the ${oneLine(input.productName)} knowledge base from the Knowledge Hub into kb/. Written by the hub's
+    return `# Copies the ${oneLine(input.productName)} knowledge base from Athena into kb/. Written by the hub's
 # Claude Code panel; run it at the start of every session:   python ${KB_SYNC_FILE}
 #
 # Only files that differ are downloaded. Files changed in kb/ are put back and files the hub no longer has are

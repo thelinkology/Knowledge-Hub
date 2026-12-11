@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import navigationIcon from '@/configs/icons.config'
+import { navToneClass } from '@/configs/navigation.config'
 import { NAV_ITEM_TYPE_TITLE } from '@/constants/navigation.constant'
 import classNames from '@/utils/classNames'
 import type { NavigationTree } from '@/@types/navigation'
@@ -14,8 +15,8 @@ interface NavRailProps {
 
 /**
  * The collapsed side nav as a rail (like Microsoft Fabric's): each item is its icon with a short label
- * underneath; the current page has a bar on the left and the icon in a tinted tile. Sections are
- * separated by a thin rule.
+ * underneath. Icons are plain grey, take their colour on hover, and on the current page sit on a tile in the
+ * item's gradient with the bar and label in its colour (`navigationTone`). Sections are separated by a thin rule.
  */
 export default function NavRail({ routeKey, navigationTree, onMenuItemClick }: NavRailProps) {
     const groups = navigationTree.map((nav) => (nav.type === NAV_ITEM_TYPE_TITLE ? nav : { ...nav, subMenu: [nav] }))
@@ -42,23 +43,24 @@ export default function NavRail({ routeKey, navigationTree, onMenuItemClick }: N
                                     aria-current={active ? 'page' : undefined}
                                     title={label !== nav.title ? nav.title : undefined}
                                     className={classNames(
-                                        'group relative flex flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none',
+                                        'nav-link group relative flex flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-center transition-colors focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none',
+                                        navToneClass(nav.key),
                                         active
-                                            ? 'text-primary'
+                                            ? 'nav-ink'
                                             : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100',
                                     )}
                                 >
                                     {active && (
                                         <span
                                             aria-hidden
-                                            className="absolute start-0 top-2 bottom-2 w-[3px] rounded-full bg-primary"
+                                            className="nav-bar absolute start-0 top-2 bottom-2 w-[3px] rounded-full"
                                         />
                                     )}
                                     <span
                                         aria-hidden
                                         className={classNames(
-                                            'flex h-9 w-9 items-center justify-center rounded-lg text-[22px] transition-colors motion-reduce:transition-none',
-                                            active ? 'bg-primary-subtle' : 'group-hover:bg-transparent',
+                                            'nav-icon h-9 w-9 text-[22px] motion-reduce:transition-none',
+                                            active && 'nav-icon-active',
                                         )}
                                     >
                                         {navigationIcon[nav.icon]}

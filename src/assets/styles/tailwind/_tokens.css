@@ -37,6 +37,14 @@
     --info: #0f6cbd;
     --info-subtle: rgb(15 108 189 / 0.1);
 
+    /* Brand (the Seek mark mark, KINETIQ colours): ink, accent and the app-icon tile. Logo.tsx, others/_brand.css */
+    --brand-ink: #02031c;
+    --brand-accent: #8454fc;
+    --brand-tile-from: #8454fc;
+    --brand-tile-to: #5b2ee0;
+    --brand-on-tile: #ffffff;
+    --brand-ink-on-tile: #02031c;
+
     /* File browser: folders, and file-type icons (white label on the fill, ≥ 4.5:1). Same in dark. */
     --folder: #fbbf24;
     --file-pdf: #dc2626;
@@ -73,6 +81,8 @@
     --neutral: #02031c;
     --primary-solid: #7640ff;
     --primary-solid-hover: #8a5dfc;
+    --brand-ink: #ffffff;
+    --brand-accent: #9b7bff;
     --on-primary-solid: #ffffff;
 
     /* KINETIQ's mint, for the odd highlight */

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Imports a product knowledge base folder into Knowledge Hub, in two parts:
+ * Imports a product knowledge base folder into Athena, in two parts:
  *
  *   1. Articles and library scripts for people and Copilot Studio to read: Markdown and scripts, one file per
  *      request. Running it again updates what changed (articles get a new version) and leaves the rest alone.

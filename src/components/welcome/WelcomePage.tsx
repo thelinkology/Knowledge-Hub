@@ -69,7 +69,7 @@ function SignInButton({ className }: { className?: string }) {
 }
 
 /**
- * What signed-out visitors see at "/": what Knowledge Hub is and a way to sign in. Access is by invitation
+ * What signed-out visitors see at "/": what Athena is and a way to sign in. Access is by invitation
  * only (administrators create accounts), so there is no sign-up.
  */
 export default function WelcomePage() {
