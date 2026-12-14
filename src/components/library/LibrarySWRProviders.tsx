@@ -1,8 +1,13 @@
 'use client'
 
-import { useSWRAssets, useSWRDiagramComponents } from '@/services/library'
+import { useSWRAssetFavorites, useSWRAssets, useSWRDiagramComponents } from '@/services/library'
 import { useSWRClients } from '@/services/clients'
-import { useClientOptionsStore, useDiagramComponentsStore, useLibraryStore } from '@/stores/LibraryStores'
+import {
+    useAssetFavoritesStore,
+    useClientOptionsStore,
+    useDiagramComponentsStore,
+    useLibraryStore,
+} from '@/stores/LibraryStores'
 import useSyncResource from '@/utils/hooks/useSyncResource'
 import type { ProviderProps } from '@/@types/common'
 import type { AssetSummary } from '@/@types/library/Asset'
@@ -29,6 +34,22 @@ export function LibrarySWRProvider({ assets, children }: LibrarySWRProviderProps
     const setLoading = useLibraryStore((s) => s.setLoading)
     const setError = useLibraryStore((s) => s.setError)
     const setRefresh = useLibraryStore((s) => s.setRefresh)
+    useSyncResource(swr, { setData, setLoading, setError, setRefresh })
+    return <>{children}</>
+}
+
+interface AssetFavoritesSWRProviderProps extends ProviderProps {
+    /** Server-rendered first load */
+    favorites?: string[]
+}
+
+/** The signed-in person's starred assets → useAssetFavoritesStore (wrap anything that shows asset tiles or rows) */
+export function AssetFavoritesSWRProvider({ favorites, children }: AssetFavoritesSWRProviderProps) {
+    const swr = useSWRAssetFavorites({ fallbackData: favorites })
+    const setData = useAssetFavoritesStore((s) => s.setData)
+    const setLoading = useAssetFavoritesStore((s) => s.setLoading)
+    const setError = useAssetFavoritesStore((s) => s.setError)
+    const setRefresh = useAssetFavoritesStore((s) => s.setRefresh)
     useSyncResource(swr, { setData, setLoading, setError, setRefresh })
     return <>{children}</>
 }

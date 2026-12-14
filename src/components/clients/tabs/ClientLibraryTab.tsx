@@ -9,6 +9,7 @@ import ErrorState from '@/components/shared/ErrorState'
 import Loading from '@/components/shared/Loading'
 import AssetFolderView from '@/components/library/browse/AssetFolderView'
 import NewAssetDialog from '@/components/library/NewAssetDialog'
+import { AssetFavoritesSWRProvider } from '@/components/library/LibrarySWRProviders'
 import navigationIcon, { AddIcon } from '@/configs/icons.config'
 import { libraryPath } from '@/configs/app.config'
 import { useSWRAssets } from '@/services/library'
@@ -38,7 +39,7 @@ export default function ClientLibraryTab({ client }: ClientLibraryTabProps) {
     )
 
     return (
-        <>
+        <AssetFavoritesSWRProvider>
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-gray-500 dark:text-gray-400">
                     Scripts, architectures and demo assets made for {client.name}. Reusable ones for every client are in
@@ -81,6 +82,6 @@ export default function ClientLibraryTab({ client }: ClientLibraryTabProps) {
                 </Loading>
             )}
             {creating && <NewAssetDialog client={client} folder={folder} onClose={() => setCreating(false)} />}
-        </>
+        </AssetFavoritesSWRProvider>
     )
 }

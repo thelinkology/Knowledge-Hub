@@ -7,9 +7,9 @@ import type { Database } from '@/@types/supabase/database.types'
 type Enums = Database['public']['Enums']
 
 export const ASSET_SUMMARY_SELECT =
-    'id, kind, title, summary, url, status, client_id, product_id, tags, folder, updated_at, client:clients(name)'
+    'id, kind, title, summary, url, status, client_id, product_id, tags, folder, code_language, updated_at, client:clients(name)'
 
-export const ASSET_SELECT = `${ASSET_SUMMARY_SELECT}, body, code, code_language, diagram, created_at, creator:profiles!library_assets_created_by_fkey(display_name), updater:profiles!library_assets_updated_by_fkey(display_name)`
+export const ASSET_SELECT = `${ASSET_SUMMARY_SELECT}, body, code, diagram, created_at, creator:profiles!library_assets_created_by_fkey(display_name), updater:profiles!library_assets_updated_by_fkey(display_name)`
 
 export interface AssetSummaryRow {
     id: string
@@ -22,6 +22,7 @@ export interface AssetSummaryRow {
     product_id: string | null
     tags: string[]
     folder: string
+    code_language: string
     updated_at: string
     client: { name: string } | null
 }
@@ -29,7 +30,6 @@ export interface AssetSummaryRow {
 export interface AssetRow extends AssetSummaryRow {
     body: string
     code: string
-    code_language: string
     diagram: unknown
     created_at: string
     creator: { display_name: string } | null
@@ -52,6 +52,7 @@ export const mapAssetSummary = (
     productId: row.product_id,
     tags: row.tags,
     folder: row.folder,
+    codeLanguage: row.code_language,
     hasCode,
     diagramSummary,
     updatedAt: new Date(row.updated_at),
@@ -63,7 +64,6 @@ export const mapAsset = (row: AssetRow): Asset => {
         ...mapAssetSummary(row, row.code.trim().length > 0, summarizeDiagram(diagram)),
         body: row.body,
         code: row.code,
-        codeLanguage: row.code_language,
         diagram,
         createdByName: row.creator?.display_name ?? null,
         updatedByName: row.updater?.display_name ?? null,

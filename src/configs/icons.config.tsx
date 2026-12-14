@@ -122,6 +122,8 @@ import {
     TbShieldLock,
     TbSitemap,
     TbSparkles,
+    TbStar,
+    TbStarFilled,
     TbSun,
     TbTable,
     TbTableDown,
@@ -187,6 +189,8 @@ export const SignInIcon = TbLogin
 export const SignOutIcon = TbLogout
 export const AddUserIcon = TbUserPlus
 export const GenerateIcon = TbSparkles
+export const FavoriteIcon = TbStar
+export const FavoriteFilledIcon = TbStarFilled
 export const TagIcon = TbTag
 export const HistoryIcon = TbHistory
 

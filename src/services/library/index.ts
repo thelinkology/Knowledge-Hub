@@ -74,6 +74,19 @@ export const useSWRAssetEditor = (assetId: string | null, config?: SWRConfigurat
 export const apiSaveAsset = async (assetId: string, input: SaveAssetInput) =>
     ensureEditor(await api.fetchJson<AssetEditorData>({ method: 'put', url: getAssetUrl(assetId), data: input }))
 
+// ── Favorites (the signed-in person's starred assets) ──
+
+export const assetFavoritesUrl = '/assets/favorites'
+
+export const apiGetAssetFavorites = () => api.fetchJson<string[]>({ method: 'get', url: assetFavoritesUrl })
+
+export const useSWRAssetFavorites = (config?: SWRConfiguration<string[]>) =>
+    useSWR(assetFavoritesUrl, apiGetAssetFavorites, useServerFirstLoad(assetFavoritesUrl, config))
+
+/** Stars (`true`) or unstars the asset; returns the person's favorites */
+export const apiSetAssetFavorite = (assetId: string, favorite: boolean) =>
+    api.fetchJson<string[]>({ method: favorite ? 'put' : 'delete', url: `${getAssetUrl(assetId)}/favorite` })
+
 /** Files the asset in another folder ('' = the top level) */
 export const apiMoveAsset = async (assetId: string, input: MoveAssetInput) =>
     ensureAsset(await api.fetchJson<Asset>({ method: 'put', url: `${getAssetUrl(assetId)}/folder`, data: input }))

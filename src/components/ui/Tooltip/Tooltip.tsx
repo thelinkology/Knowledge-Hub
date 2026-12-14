@@ -28,10 +28,22 @@ export interface TooltipProps extends CommonProps {
     wrapperClass?: string
     titleClass?: string
     disabled?: boolean
+    /** Milliseconds the pointer rests before it opens (so a pointer passing over a grid doesn't flash it) */
+    openDelay?: number
 }
 
 const Tooltip = (props: TooltipProps) => {
-    const { className, children, isOpen = false, placement = 'top', title, wrapperClass, titleClass, disabled } = props
+    const {
+        className,
+        children,
+        isOpen = false,
+        placement = 'top',
+        title,
+        wrapperClass,
+        titleClass,
+        disabled,
+        openDelay = 0,
+    } = props
 
     const [tooltipOpen, setTooltipOpen] = useState<boolean>(isOpen)
 
@@ -60,7 +72,7 @@ const Tooltip = (props: TooltipProps) => {
         ],
     })
 
-    const hover = useHover(context, { move: false })
+    const hover = useHover(context, { move: false, delay: { open: openDelay, close: 0 } })
     const focus = useFocus(context)
     const dismiss = useDismiss(context)
     const role = useRole(context, { role: 'tooltip' })

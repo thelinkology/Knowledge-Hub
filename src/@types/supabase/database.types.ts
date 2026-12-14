@@ -1977,6 +1977,39 @@ export type Database = {
                     },
                 ]
             }
+            library_favorites: {
+                Row: {
+                    user_id: string
+                    asset_id: string
+                    created_at: string
+                }
+                Insert: {
+                    user_id: string
+                    asset_id: string
+                    created_at?: string
+                }
+                Update: {
+                    user_id?: string
+                    asset_id?: string
+                    created_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'library_favorites_asset_id_fkey'
+                        columns: ['asset_id']
+                        isOneToOne: false
+                        referencedRelation: 'library_assets'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'library_favorites_user_id_fkey'
+                        columns: ['user_id']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             products: {
                 Row: {
                     id: string

@@ -19,6 +19,8 @@ export interface LibraryQueryState {
     productId: string | null
     /** Applied in the browser, so every kind's count stays visible */
     kind: AssetKind | null
+    /** The Favorites tab: only the person's starred assets (instead of a kind) */
+    favorites: boolean
 }
 
 interface LibraryState extends ResourceState<AssetSummary[]> {
@@ -28,9 +30,12 @@ interface LibraryState extends ResourceState<AssetSummary[]> {
 
 export const useLibraryStore = create<LibraryState>()((set) => ({
     ...resourceSlice<AssetSummary[], LibraryState>(set),
-    query: { q: '', clientId: null, productId: null, kind: null },
+    query: { q: '', clientId: null, productId: null, kind: null, favorites: false },
     setQuery: (query) => set((state) => ({ query: { ...state.query, ...query } })),
 }))
+
+/** The signed-in person's starred asset ids, last starred first (AssetFavoritesSWRProvider) */
+export const useAssetFavoritesStore = createResourceStore<string[]>()
 
 /** Every client (names for the library's filter and pickers) */
 export const useClientOptionsStore = createResourceStore<ClientSummary[]>()

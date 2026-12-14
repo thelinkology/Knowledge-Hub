@@ -12,13 +12,14 @@ import PageHeader from '@/components/shared/PageHeader'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import Loading from '@/components/shared/Loading'
-import AssetCard from '../AssetCard'
+import AssetFileTile, { ASSET_TILE_GRID } from '@/components/library/AssetFileTile'
 import AssetFolderView, { AssetRow } from '@/components/library/browse/AssetFolderView'
+import AssetTileShelf from '@/components/library/browse/AssetTileShelf'
 import NewAssetDialog from '../NewAssetDialog'
-import navigationIcon, { AddIcon, GridViewIcon, ListViewIcon, SearchIcon } from '@/configs/icons.config'
+import navigationIcon, { AddIcon, FavoriteIcon, GridViewIcon, ListViewIcon, SearchIcon } from '@/configs/icons.config'
 import { homePath } from '@/configs/app.config'
 import { useProductsStore } from '@/stores/AppStores'
-import { useClientOptionsStore, useLibraryStore } from '@/stores/LibraryStores'
+import { useAssetFavoritesStore, useClientOptionsStore, useLibraryStore } from '@/stores/LibraryStores'
 import { ASSET_KINDS, assetKindIcon, assetKindLabel, assetKindPlural, type AssetKind } from '@/@types/library/Asset'
 import useSession from '@/utils/hooks/useSession'
 import useDebouncedValue from '@/utils/hooks/useDebouncedValue'
@@ -26,6 +27,9 @@ import { usePageBreadcrumbs } from '@/utils/hooks/useBreadcrumbs'
 import classNames from '@/utils/classNames'
 
 const ALL = 'all'
+const FAVORITES = 'favorites'
+/** Tiles on the Favorites and Recently updated shelves (about one row on a wide screen) */
+const SHELF_SIZE = 8
 
 /** Search box that updates the store's query after typing pauses */
 function LibrarySearch() {
@@ -116,14 +120,44 @@ export default function LibraryClientPage() {
         for (const asset of data ?? []) byKind[asset.kind] += 1
         return byKind
     }, [data])
-    const visible = useMemo(
-        () => (query.kind ? (data ?? []).filter((a) => a.kind === query.kind) : (data ?? [])),
-        [data, query.kind],
-    )
+    const favoriteIds = useAssetFavoritesStore((s) => s.data)
+    // The person's starred assets among these, last starred first
+    const favorites = useMemo(() => {
+        const order = new Map((favoriteIds ?? []).map((id, index) => [id, index]))
+        return (data ?? []).filter((a) => order.has(a.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+    }, [data, favoriteIds])
+    const visible = useMemo(() => {
+        if (query.favorites) return favorites
+        return query.kind ? (data ?? []).filter((a) => a.kind === query.kind) : (data ?? [])
+    }, [data, favorites, query.kind, query.favorites])
     const filtered = !!query.q || !!query.clientId || !!query.productId
+    // Searches, filters and the Favorites tab look in every folder: one flat set of results, each saying where it's filed
+    const flat = filtered || query.favorites
+    // The shelves above the folders follow the open kind tab
+    const shelfFavorites = query.kind ? favorites.filter((a) => a.kind === query.kind) : favorites
+    const recent =
+        visible.length > SHELF_SIZE
+            ? [...visible].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, SHELF_SIZE)
+            : []
+    // Picking a kind tab (even the one already open) shows that kind from the top level, not the folder left open
+    const toTopLevel = () => writeLibraryParams({ folder: '' })
     const kindLabel = query.kind ? assetKindPlural[query.kind].toLowerCase() : 'assets'
 
+    const openFavorites = () => {
+        setQuery({ favorites: true, kind: null })
+        toTopLevel()
+    }
+
     const empty = () => {
+        if (query.favorites && !filtered) {
+            return (
+                <EmptyState
+                    icon={<FavoriteIcon />}
+                    title="No favorites yet"
+                    description="Star an asset — rest on its tile and click the star — to keep it here. Your favorites follow you to every browser you sign in on."
+                />
+            )
+        }
         if (filtered) {
             return (
                 <EmptyState
@@ -182,13 +216,28 @@ export default function LibraryClientPage() {
             </Card>
 
             <Tabs
-                value={query.kind ?? ALL}
-                onChange={(value) => setQuery({ kind: value === ALL ? null : (value as AssetKind) })}
+                value={query.favorites ? FAVORITES : (query.kind ?? ALL)}
+                onChange={(value) =>
+                    setQuery(
+                        value === FAVORITES
+                            ? { favorites: true, kind: null }
+                            : { favorites: false, kind: value === ALL ? null : (value as AssetKind) },
+                    )
+                }
             >
                 <Tabs.TabList className="mb-6">
-                    <Tabs.TabNav value={ALL} icon={navigationIcon.library}>
+                    <Tabs.TabNav value={ALL} icon={navigationIcon.library} onPick={toTopLevel}>
                         All
                         <KindCount count={data?.length} />
+                    </Tabs.TabNav>
+                    <Tabs.TabNav
+                        value={FAVORITES}
+                        icon={<FavoriteIcon />}
+                        className="whitespace-nowrap"
+                        onPick={toTopLevel}
+                    >
+                        Favorites
+                        <KindCount count={data ? favorites.length : undefined} />
                     </Tabs.TabNav>
                     {ASSET_KINDS.map((kind) => (
                         <Tabs.TabNav
@@ -196,6 +245,7 @@ export default function LibraryClientPage() {
                             value={kind}
                             icon={navigationIcon[assetKindIcon[kind]]}
                             className="whitespace-nowrap"
+                            onPick={toTopLevel}
                         >
                             {assetKindPlural[kind]}
                             <KindCount count={data ? counts[kind] : undefined} />
@@ -208,8 +258,7 @@ export default function LibraryClientPage() {
                 <ErrorState message={error} onRetry={() => void refresh()} />
             ) : (
                 <Loading loading={loading && !data} message="Loading the library…">
-                    {filtered ? (
-                        // A search or filter looks in every folder; each result says where it's filed
+                    {flat ? (
                         visible.length === 0 ? (
                             <Card>{empty()}</Card>
                         ) : view === 'list' ? (
@@ -227,16 +276,13 @@ export default function LibraryClientPage() {
                             </ul>
                         ) : (
                             <ul
-                                className={classNames(
-                                    'grid gap-4 sm:grid-cols-2 xl:grid-cols-3',
-                                    validating && 'opacity-70 transition-opacity',
-                                )}
+                                className={classNames(ASSET_TILE_GRID, validating && 'opacity-70 transition-opacity')}
                                 aria-label="Results"
                                 aria-busy={validating}
                             >
                                 {visible.map((asset) => (
                                     <li key={asset.id}>
-                                        <AssetCard asset={asset} products={products} showFolder />
+                                        <AssetFileTile asset={asset} products={products} showFolder />
                                     </li>
                                 ))}
                             </ul>
@@ -246,6 +292,23 @@ export default function LibraryClientPage() {
                             className={classNames(validating && 'opacity-70 transition-opacity')}
                             aria-busy={validating}
                         >
+                            {folder === '' && (
+                                <>
+                                    <AssetTileShelf
+                                        label="Favorites"
+                                        assets={shelfFavorites}
+                                        products={products}
+                                        limit={SHELF_SIZE}
+                                        onSeeAll={openFavorites}
+                                    />
+                                    <AssetTileShelf
+                                        label="Recently updated"
+                                        assets={recent}
+                                        products={products}
+                                        limit={SHELF_SIZE}
+                                    />
+                                </>
+                            )}
                             <AssetFolderView
                                 assets={visible}
                                 products={products}
@@ -266,7 +329,7 @@ export default function LibraryClientPage() {
                 <NewAssetDialog
                     onClose={() => setCreating(false)}
                     defaultKind={query.kind}
-                    folder={filtered ? '' : folder}
+                    folder={flat ? '' : folder}
                 />
             )}
         </>

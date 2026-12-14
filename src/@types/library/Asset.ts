@@ -72,6 +72,8 @@ export interface AssetSummary {
     tags: string[]
     /** Its library folder ("Power BI/Templates"); '' = the top level */
     folder: string
+    /** The code snippet's language ('' = none): picks the file-type icon (SQL, DAX, PY…) */
+    codeLanguage: string
     hasCode: boolean
     /** Views and components of a reference architecture's diagram; null when it has none */
     diagramSummary: DiagramSummary | null
@@ -81,7 +83,6 @@ export interface AssetSummary {
 export interface Asset extends AssetSummary {
     body: string
     code: string
-    codeLanguage: string
     /** The architecture diagram (reference architectures; empty for other kinds) */
     diagram: Diagram
     createdByName: string | null

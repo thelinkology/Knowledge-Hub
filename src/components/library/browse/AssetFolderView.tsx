@@ -12,19 +12,15 @@ import ConfirmDialog from '@/components/shared/ConfirmDialog'
 import MoveToFolderDialog from '@/components/shared/MoveToFolderDialog'
 import FolderTile from '@/components/shared/FolderTile'
 import Breadcrumbs from '@/components/ui/Breadcrumbs'
-import AssetCard from '@/components/library/AssetCard'
+import AssetFileTile, { ASSET_TILE_GRID } from '@/components/library/AssetFileTile'
+import AssetTypeIcon from '@/components/library/AssetTypeIcon'
+import FavoriteButton from '@/components/library/FavoriteButton'
+import TileSectionToggle from '@/components/library/browse/TileSectionToggle'
 import { ProductTag, PublishStatusTag } from '@/components/shared/KnowledgeTags'
-import navigationIcon, {
-    AddIcon,
-    ExpandIcon,
-    FolderIcon,
-    MoreIcon,
-    MoveRightIcon,
-    PreviewIcon,
-} from '@/configs/icons.config'
+import { AddIcon, FolderIcon, MoreIcon, MoveRightIcon, PreviewIcon } from '@/configs/icons.config'
 import { getAssetPath } from '@/configs/app.config'
 import { formatDate } from '@/utils/dates'
-import { assetKindIcon, assetKindLabel } from '@/@types/library/Asset'
+import { assetKindLabel } from '@/@types/library/Asset'
 import { apiMoveAsset } from '@/services/library'
 import { allFolders, folderName, folderTrail, normalizeFolder, subFolders } from '@/utils/folders'
 import classNames from '@/utils/classNames'
@@ -84,15 +80,9 @@ export default function AssetFolderView({
     const collapsible = folder === '' && inside.length > 0 && here.length > 0
     const shown = collapsible && !looseOpen ? [] : here
     const looseToggle = collapsible && (
-        <button
-            type="button"
-            onClick={() => setLooseOpen(!looseOpen)}
-            aria-expanded={looseOpen}
-            className="flex w-full items-center gap-2 rounded-xl px-1 py-2 text-left text-sm font-semibold text-gray-600 transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary dark:text-gray-300"
-        >
-            <ExpandIcon aria-hidden className={classNames('transition-transform', !looseOpen && '-rotate-90')} />
+        <TileSectionToggle open={looseOpen} onToggle={() => setLooseOpen(!looseOpen)}>
             {here.length} {here.length === 1 ? 'asset' : 'assets'} not in a folder
-        </button>
+        </TileSectionToggle>
     )
     const newFolder = normalizeFolder(`${folder ? `${folder}/` : ''}${newName}`)
 
@@ -184,13 +174,10 @@ export default function AssetFolderView({
                     )}
                     {looseToggle}
                     {shown.length > 0 && (
-                        <ul
-                            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-                            aria-label={`Assets in ${folder || rootLabel}`}
-                        >
+                        <ul className={ASSET_TILE_GRID} aria-label={`Assets in ${folder || rootLabel}`}>
                             {shown.map((asset) => (
                                 <li key={asset.id}>
-                                    <AssetCard
+                                    <AssetFileTile
                                         asset={asset}
                                         products={products}
                                         showScope={showScope}
@@ -318,13 +305,8 @@ export function AssetRow({
     onMove?: () => void
 }) {
     return (
-        <li className="group/row relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/40">
-            <span
-                aria-hidden
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-subtle text-base text-primary"
-            >
-                {navigationIcon[assetKindIcon[asset.kind]]}
-            </span>
+        <li className="group/row group/fav relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/40">
+            <AssetTypeIcon asset={asset} size="sm" />
             <span className="min-w-0 flex-1">
                 <Link
                     href={getAssetPath(asset.id)}
@@ -339,6 +321,7 @@ export function AssetRow({
                 </span>
             </span>
             {asset.status !== 'published' && <PublishStatusTag status={asset.status} />}
+            <FavoriteButton asset={asset} className="relative shrink-0" />
             <span className="hidden sm:block">
                 <ProductTag productId={asset.productId} products={products} />
             </span>
