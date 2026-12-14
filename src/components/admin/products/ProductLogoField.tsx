@@ -1,119 +1,101 @@
 'use client'
 
-import { useId, useRef, useState } from 'react'
-import { Controller, useFormContext, useWatch } from 'react-hook-form'
-import Button from '@/components/ui/Button'
-import Input from '@/components/ui/Input'
+import { useFormContext, useWatch } from 'react-hook-form'
 import { FormItem } from '@/components/ui/Form'
-import { toastError } from '@/components/ui/toast/toast'
 import ProductLogo from '@/components/shared/ProductLogo'
-import { DeleteIcon, UploadIcon } from '@/configs/icons.config'
-import { uploadImage } from '@/services/media'
-import { IMAGE_ACCEPT } from '@/utils/fileTypes'
-import { tryGetErrorMessage } from '@/utils/errors'
+import { CheckIcon } from '@/configs/icons.config'
+import { PRODUCT_CARD_IMAGES, defaultCardImage, isBuiltInCardImage, productCardImagePath } from '@/utils/productCards'
+import classNames from '@/utils/classNames'
 import type { ProductInput } from '@/@types/products/Product'
+import type { ReactNode } from 'react'
 
 /**
- * The product's image on "Browse by product" cards (a logo or an illustration, shown centred under the
- * text): upload an image (checked on the server, stored in the private image library) or paste an https
- * link. Empty shows a monogram tile in the product colour. For vendor logos, use the files the vendor
- * publishes for partners and follow their brand guidelines.
+ * The product's image on "Browse by product" cards: one of the built-in illustrations (utils/productCards), or
+ * Automatic — the one made for the product's code, else its initials in its colour. An image uploaded or linked
+ * before images were built in stays offered until another is picked.
  */
 export default function ProductLogoField() {
-    const id = useId()
-    const fileInput = useRef<HTMLInputElement>(null)
-    const [uploading, setUploading] = useState(false)
     const {
-        control,
         setValue,
         formState: { errors },
     } = useFormContext<ProductInput>()
-    const [name, theme, logoUrl] = useWatch<ProductInput, ['name', 'theme', 'logoUrl']>({
-        name: ['name', 'theme', 'logoUrl'],
+    const [name, code, theme, logoUrl] = useWatch<ProductInput, ['name', 'code', 'theme', 'logoUrl']>({
+        name: ['name', 'code', 'theme', 'logoUrl'],
     })
-
-    const upload = async (file: File) => {
-        setUploading(true)
-        try {
-            const media = await uploadImage(file)
-            setValue('logoUrl', media.url, { shouldDirty: true, shouldValidate: true })
-        } catch (error) {
-            toastError(tryGetErrorMessage(error), error)
-        } finally {
-            setUploading(false)
-        }
-    }
+    const pick = (url: string) => setValue('logoUrl', url, { shouldDirty: true, shouldValidate: true })
+    const current = logoUrl ?? ''
+    const automatic = defaultCardImage(code ?? '')
+    const older = current && !isBuiltInCardImage(current) ? current : ''
 
     return (
-        <FormItem
-            label="Card image"
-            htmlFor={`${id}-link`}
-            invalid={!!errors.logoUrl}
-            errorMessage={errors.logoUrl?.message}
-        >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white p-2 dark:border-gray-700 dark:bg-gray-800">
-                    <ProductLogo
-                        product={{ name: name?.trim() || 'Product', theme, logoUrl: logoUrl ?? '' }}
-                        size={40}
-                    />
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    <div className="flex flex-wrap gap-2">
-                        <input
-                            ref={fileInput}
-                            type="file"
-                            accept={IMAGE_ACCEPT}
-                            className="sr-only"
-                            aria-label="Upload the card image"
-                            onChange={(e) => {
-                                const file = e.target.files?.[0]
-                                if (file) void upload(file)
-                                e.target.value = ''
-                            }}
-                        />
-                        <Button
-                            type="button"
-                            size="sm"
-                            icon={<UploadIcon />}
-                            loading={uploading}
-                            onClick={() => fileInput.current?.click()}
+        <FormItem label="Card image" invalid={!!errors.logoUrl} errorMessage={errors.logoUrl?.message}>
+            <div role="radiogroup" aria-label="Card image" className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                <Choice label="Automatic" selected={current === ''} onPick={() => pick('')}>
+                    {automatic ? (
+                        <img src={automatic} alt="" className="max-h-12 max-w-full object-contain" />
+                    ) : (
+                        <ProductLogo product={{ name: name?.trim() || 'Product', theme, logoUrl: '' }} size={36} />
+                    )}
+                </Choice>
+                {older && (
+                    <Choice label="Current image" selected onPick={() => pick(older)}>
+                        <img src={older} alt="" className="max-h-12 max-w-full object-contain" />
+                    </Choice>
+                )}
+                {PRODUCT_CARD_IMAGES.map((image) => {
+                    const path = productCardImagePath(image.key)
+                    return (
+                        <Choice
+                            key={image.key}
+                            label={image.label}
+                            selected={current === path}
+                            onPick={() => pick(path)}
                         >
-                            {logoUrl ? 'Replace image' : 'Upload image'}
-                        </Button>
-                        {logoUrl && (
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="plain"
-                                icon={<DeleteIcon />}
-                                onClick={() => setValue('logoUrl', '', { shouldDirty: true, shouldValidate: true })}
-                            >
-                                Remove
-                            </Button>
-                        )}
-                    </div>
-                    <Controller
-                        name="logoUrl"
-                        control={control}
-                        render={({ field }) => (
-                            <Input
-                                id={`${id}-link`}
-                                size="sm"
-                                placeholder="…or paste an https:// link to the image"
-                                autoComplete="off"
-                                invalid={!!errors.logoUrl}
-                                {...field}
-                            />
-                        )}
-                    />
-                </div>
+                            <img src={path} alt="" className="max-h-12 max-w-full object-contain" loading="lazy" />
+                        </Choice>
+                    )
+                })}
             </div>
             <p className="mt-2 text-xs text-gray-500">
-                A logo or an illustration, shown centred under the card’s text. PNG, JPEG, GIF or WebP up to 5 MB; a
-                transparent background looks best. Without one the card shows the product’s initials in its colour.
-                Administrators can also change it from the card on the Knowledge page.
+                Shown centred under the card’s text on Home and Knowledge. Automatic uses the illustration made for this
+                product’s code{automatic ? '' : ' (there isn’t one for this code yet, so the card shows its initials)'}.
             </p>
         </FormItem>
+    )
+}
+
+function Choice({
+    label,
+    selected,
+    onPick,
+    children,
+}: {
+    label: string
+    selected: boolean
+    onPick: () => void
+    children: ReactNode
+}) {
+    return (
+        <button
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={onPick}
+            className={classNames(
+                'relative flex flex-col items-center gap-1 rounded-xl border bg-white p-2 text-center transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none dark:bg-gray-800',
+                selected
+                    ? 'border-primary ring-1 ring-primary'
+                    : 'border-gray-200 hover:border-gray-300 dark:border-gray-700 dark:hover:border-gray-600',
+            )}
+        >
+            <span className="flex h-12 w-full items-center justify-center">{children}</span>
+            <span className="line-clamp-1 text-xs text-gray-600 dark:text-gray-300">{label}</span>
+            {selected && (
+                <CheckIcon
+                    aria-hidden
+                    className="absolute top-1 right-1 rounded-full bg-primary-solid p-0.5 text-sm text-on-primary-solid"
+                />
+            )}
+        </button>
     )
 }

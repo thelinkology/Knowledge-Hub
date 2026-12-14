@@ -123,6 +123,7 @@ import {
     TbSitemap,
     TbSparkles,
     TbStar,
+    TbArrowsSort,
     TbStarFilled,
     TbSun,
     TbTable,
@@ -245,6 +246,7 @@ export const FolderIcon = TbFolderFilled
 export const MoreIcon = TbDots
 export const GridViewIcon = TbLayoutGrid
 export const ListViewIcon = TbListDetails
+export const SortIcon = TbArrowsSort
 
 // ── Editor toolbar ──
 export const HeadingIcon = TbH2

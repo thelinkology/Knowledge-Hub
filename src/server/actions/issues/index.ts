@@ -160,6 +160,8 @@ export async function getIssues(user: SessionUser, query: IssuesQuery): Promise<
     else if (user.clientIds !== null) request = request.in('client_id', [...user.clientIds])
     if (query.view === 'open') request = request.in('status', [...OPEN_ISSUE_STATUSES])
     if (query.view === 'resolved') request = request.in('status', ['resolved', 'closed'])
+    if (query.view === 'waiting') request = request.eq('status', 'waiting_on_client')
+    if (query.view === 'in_progress') request = request.eq('status', 'in_progress')
     if (query.q) {
         const number = query.q.match(/^(?:iss-?)?0*(\d{1,6})$/i)?.[1]
         const term = likeTerm(query.q)

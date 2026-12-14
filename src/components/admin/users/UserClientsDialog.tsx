@@ -48,7 +48,7 @@ export default function UserClientsDialog({ user, onClose }: { user: UserAccount
                     ? clientIds.length
                         ? 'They’ll read shared knowledge plus the knowledge of these clients. Nothing else.'
                         : 'With no clients, they read shared knowledge only.'
-                    : 'Editors and administrators read every client’s knowledge anyway; this only records who works with whom. It takes effect if they become a viewer.'}
+                    : 'Editors and administrators read every client’s knowledge anyway; this only records who works with whom. It takes effect if they become a client account.'}
             </p>
         </ConfirmDialog>
     )

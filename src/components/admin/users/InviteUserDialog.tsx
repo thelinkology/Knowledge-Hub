@@ -145,7 +145,8 @@ export default function InviteUserDialog({ onClose }: { onClose: () => void }) {
                                 )}
                             />
                             <p className="mt-1 text-xs text-gray-500">
-                                Viewers read shared knowledge plus these clients’ knowledge.
+                                They read customer-facing knowledge, shared or for these clients, and these clients’
+                                issues.
                             </p>
                         </FormItem>
                     )}

@@ -49,7 +49,10 @@ export default function ConfirmLinkCard({ tokenHash, type, code, next }: Confirm
                 <Alert showIcon type="warning" className="mb-5">
                     {m.missing}
                 </Alert>
-                <Link href={signInPath} className="block text-center text-sm font-semibold text-primary hover:underline">
+                <Link
+                    href={signInPath}
+                    className="block text-center text-sm font-semibold text-primary hover:underline"
+                >
                     {authMessages.checkEmail.backToSignIn}
                 </Link>
             </>

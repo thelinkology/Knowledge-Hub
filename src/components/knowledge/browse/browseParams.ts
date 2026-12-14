@@ -8,6 +8,11 @@ export const SHARED_CLIENT = 'shared'
 
 export type BrowseSearchType = 'all' | SearchItemType
 
+/** "All documents" as a tree table (default) or tiles */
+export type BrowseView = 'list' | 'grid'
+/** "All documents" order: last updated first (default), or by name */
+export type BrowseSort = 'updated' | 'name'
+
 /** The knowledge browser's state, kept in the URL so it can be shared and survives back/forward */
 export interface BrowseFilters {
     q: string
@@ -18,6 +23,8 @@ export interface BrowseFilters {
     kind: ArticleKind | ''
     /** Search only: articles, library assets or both */
     type: BrowseSearchType
+    view: BrowseView
+    sort: BrowseSort
 }
 
 interface ReadableParams {
@@ -39,6 +46,8 @@ export function readBrowseFilters(params: ReadableParams): BrowseFilters {
         client: client === SHARED_CLIENT || isUuid(client) ? client : '',
         kind: isKind(kind) ? kind : '',
         type: isSearchType(type) ? type : 'all',
+        view: params.get('view') === 'grid' ? 'grid' : 'list',
+        sort: params.get('sort') === 'name' ? 'name' : 'updated',
     }
 }
 
@@ -50,6 +59,8 @@ export function getBrowseHref(filters: Partial<BrowseFilters>) {
     if (filters.client) params.set('client', filters.client)
     if (filters.kind) params.set('kind', filters.kind)
     if (filters.type && filters.type !== 'all') params.set('type', filters.type)
+    if (filters.view === 'grid') params.set('view', 'grid')
+    if (filters.sort === 'name') params.set('sort', 'name')
     const query = params.toString()
     return query ? `${knowledgePath}?${query}` : knowledgePath
 }

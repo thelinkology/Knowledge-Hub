@@ -133,7 +133,8 @@ export interface ClientIssue {
 }
 
 /** GET /api/issues */
-export const ISSUE_VIEWS = ['open', 'resolved', 'all'] as const
+/** The issue list's views: every open issue, two open statuses on their own, the finished ones, or all */
+export const ISSUE_VIEWS = ['open', 'waiting', 'in_progress', 'resolved', 'all'] as const
 export type IssueView = (typeof ISSUE_VIEWS)[number]
 
 export const IssuesQuerySchema = z.object({

@@ -48,14 +48,14 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
 }
 
 export const roleLabel: Record<Role, string> = {
-    viewer: 'Viewer',
+    viewer: 'Client',
     editor: 'Editor',
     admin: 'Administrator',
 }
 
 /** What each role can do (the role cards on Users & roles, and the role-change confirmation) */
 export const roleDescription: Record<Role, string> = {
-    viewer: 'Viewers read published shared knowledge plus the knowledge of the clients they’re assigned to, and report and follow those clients’ issues. They don’t see the library or client pages, and can’t edit knowledge.',
+    viewer: 'Client accounts read the customer-facing knowledge that’s published, shared or for the clients they’re assigned to (never internal articles), and report and follow those clients’ issues. They don’t see the library, client pages or delivery work, and can’t edit knowledge.',
     editor: 'Editors write and publish knowledge and library assets, manage clients, and run discovery intakes and BRDs.',
     admin: 'Administrators can also invite people, change roles, edit products and intake rules, and issue Copilot API keys. Only give this to people who run the hub.',
 }

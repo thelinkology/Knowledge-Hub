@@ -96,6 +96,8 @@ export interface TestArticle {
     summary?: string
     body?: string
     status?: 'draft' | 'published' | 'archived'
+    /** Defaults to 'customer' (what client accounts may read); the table's own default is 'internal' */
+    audience?: 'internal' | 'customer'
     clientId?: string | null
     productId?: string | null
     createdBy?: string | null
@@ -104,8 +106,8 @@ export interface TestArticle {
 /** An article (as the server would create it); returns its id */
 export async function createArticle(db: TestDb, article: TestArticle) {
     const { rows } = await db.query<{ id: string }>(
-        `insert into public.articles (title, summary, body, status, client_id, product_id, created_by, updated_by)
-         values ($1, $2, $3, $4, $5, $6, $7, $7) returning id`,
+        `insert into public.articles (title, summary, body, status, client_id, product_id, created_by, updated_by, audience)
+         values ($1, $2, $3, $4, $5, $6, $7, $7, $8) returning id`,
         [
             article.title,
             article.summary ?? '',
@@ -114,6 +116,7 @@ export async function createArticle(db: TestDb, article: TestArticle) {
             article.clientId ?? null,
             article.productId ?? null,
             article.createdBy ?? null,
+            article.audience ?? 'customer',
         ],
     )
     return rows[0].id

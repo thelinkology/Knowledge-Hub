@@ -24,11 +24,12 @@ async function client(name: string) {
     ).rows[0].id
 }
 
-async function article(title: string, clientId: string | null, status = 'published') {
+async function article(title: string, clientId: string | null, status = 'published', audience = 'customer') {
     return (
         await db.query<{ id: string }>(
-            `insert into public.articles (title, client_id, status) values ($1, $2, $3::public.publish_status) returning id`,
-            [title, clientId, status],
+            `insert into public.articles (title, client_id, status, audience, body)
+             values ($1, $2, $3::public.publish_status, $4::public.audience, 'Month-end close checklist') returning id`,
+            [title, clientId, status, audience],
         )
     ).rows[0].id
 }
@@ -53,6 +54,9 @@ describe('client access for viewers', () => {
         a.contoso = await article('Contoso article', contoso)
         a.fabrikam = await article('Fabrikam article', fabrikam)
         a.contosoDraft = await article('Contoso draft', contoso, 'draft')
+        // Published, but for the team only (migration 20261214000200)
+        a.sharedInternal = await article('Shared internal notes', null, 'published', 'internal')
+        a.contosoInternal = await article('Contoso internal notes', contoso, 'published', 'internal')
         await db.query(
             `insert into public.library_assets (title, kind, status) values ('Shared script', 'script', 'published')`,
         )
@@ -65,12 +69,26 @@ describe('client access for viewers', () => {
     const visible = (userId: string, table: 'articles' | 'clients') =>
         asUser(db, userId, async () => ids((await db.query<{ id: string }>(`select id from public.${table}`)).rows))
 
-    it('lets a viewer read shared knowledge plus their own clients’ published articles', async () => {
+    it('lets a viewer read shared knowledge plus their own clients’ published, customer-facing articles', async () => {
         expect(await visible(viewer, 'articles')).toEqual([a.shared, a.contoso].sort())
     })
 
     it('gives a viewer without clients shared knowledge only', async () => {
         expect(await visible(loneViewer, 'articles')).toEqual([a.shared])
+    })
+
+    it('finds only customer-facing articles in a client account’s search', async () => {
+        const found = async (customerOnly: boolean) =>
+            ids(
+                (
+                    await db.query<{ id: string }>(
+                        `select id from public.search_knowledge('month-end close', $1::uuid[], null, array['article'], false, 50, $2)`,
+                        [[contoso], customerOnly],
+                    )
+                ).rows,
+            )
+        expect(await found(true)).toEqual([a.shared, a.contoso].sort())
+        expect(await found(false)).toEqual([a.shared, a.contoso, a.sharedInternal, a.contosoInternal].sort())
     })
 
     it('lets editors read every client, drafts included', async () => {

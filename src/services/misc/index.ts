@@ -1,3 +1,4 @@
+import type { ViewAsInput } from '@/@types/auth/ViewAs'
 import api from '@/services/api'
 import type { EmailOnlyInput, ResetPasswordInput, SignInInput, SignInLinkInput } from '@/@types/auth/AuthSchema'
 
@@ -17,3 +18,10 @@ export const apiForgotPassword = (input: EmailOnlyInput) =>
 
 export const apiResetPassword = (input: ResetPasswordInput) =>
     api.fetchJson<void>({ method: 'post', url: '/auth/reset-password', data: input })
+
+/** Administrators: view the hub as a client account (those clients) or an editor, read-only */
+export const apiStartViewAs = (input: ViewAsInput) =>
+    api.fetchJson<{ ok: true }>({ method: 'put', url: '/me/view-as', data: input })
+
+/** Back to the administrator's own view */
+export const apiStopViewAs = () => api.fetchJson<{ ok: true }>({ method: 'delete', url: '/me/view-as' })

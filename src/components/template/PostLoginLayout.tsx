@@ -11,6 +11,7 @@ import PageContainer from '@/components/template/PageContainer'
 import UserDropdown from '@/components/template/UserDropdown'
 import ThemeToggle from '@/components/template/ThemeToggle'
 import ArrivalNotice from '@/components/auth/ArrivalNotice'
+import ViewAsBanner from '@/components/auth/ViewAsBanner'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import useBreadcrumbs from '@/utils/hooks/useBreadcrumbs'
 import { usePageCanvasStore } from '@/utils/hooks/usePageCanvas'
@@ -43,6 +44,7 @@ export default function PostLoginLayout({ children }: ProviderProps) {
                             muted ? 'bg-gray-50 dark:bg-gray-950 print:bg-white' : 'bg-white dark:bg-gray-900',
                         )}
                     >
+                        <ViewAsBanner />
                         <Header
                             headerStart={
                                 <>

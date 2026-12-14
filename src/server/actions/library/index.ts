@@ -101,7 +101,11 @@ export async function getAssets(user: SessionUser, query: AssetsQuery): Promise<
         const term = query.q.replace(/[%_,()\\]/g, ' ').trim()
         if (term) q = q.or(`title.ilike.%${term}%,summary.ilike.%${term}%`)
     }
-    const rows = unwrap(await q, 'load the library') as unknown as AssetSummaryRow[]
+    return summarize(unwrap(await q, 'load the library') as unknown as AssetSummaryRow[])
+}
+
+/** Rows → summaries, with which have code and their diagrams' sizes */
+async function summarize(rows: AssetSummaryRow[]): Promise<AssetSummary[]> {
     const [withCode, diagrams] = await Promise.all([
         idsWithCode(rows.map((r) => r.id)),
         diagramSummaries(rows.filter((r) => r.kind === 'reference_architecture').map((r) => r.id)),

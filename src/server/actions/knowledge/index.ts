@@ -51,13 +51,20 @@ import type { ArticleEditorData } from '@/@types/knowledge/ArticleEditor'
 import type { SearchQuery, SearchResult } from '@/@types/knowledge/Search'
 
 /*
- * Knowledge: collections (ordered groups, like Microsoft Learn modules) and articles. Viewers only ever
- * get published items, and only shared knowledge plus their own clients' (SessionUser.clientIds); anything
+ * Knowledge: collections (ordered groups, like Microsoft Learn modules) and articles. Client accounts only
+ * ever get published, customer-facing items, and only shared knowledge plus their own clients'
+ * (SessionUser.clientIds); anything
  * else is a 404, like something that doesn't exist. Editors also see drafts and archived ones, for every
  * client. Writes are made by editors (the routes check `knowledge.manage`) after the checks here.
  */
 
 export const canEdit = (user: SessionUser) => hasPermission(user.role, 'knowledge.manage')
+
+/**
+ * Client accounts (everyone who can't edit knowledge) read customer-facing articles only: internal ones (the
+ * default audience) stay with the team (migration 20261214000200 keeps RLS and search_knowledge in step)
+ */
+export const customerOnly = (user: SessionUser) => !canEdit(user)
 
 const notFound = () => new NotFoundError('That article doesn’t exist (or isn’t published yet).', 'ARTICLE_NOT_FOUND')
 const collectionNotFound = () => new NotFoundError('That collection doesn’t exist.', 'COLLECTION_NOT_FOUND')
@@ -92,8 +99,9 @@ export async function getCollections(
         .order('position')
         .order('title')
         .limit(500)
-    if (!canEdit(user)) query = query.eq('status', 'published').eq('articles.status', 'published')
-    else query = query.neq('status', 'archived')
+    if (!canEdit(user)) {
+        query = query.eq('status', 'published').eq('articles.status', 'published').eq('articles.audience', 'customer')
+    } else query = query.neq('status', 'archived')
     if (clientId && !inClientScope(user.clientIds, clientId)) return []
     if (user.clientIds) {
         // Only shared and own-client collections, and (for the counts) only articles they can open
@@ -103,7 +111,11 @@ export async function getCollections(
     }
     if (clientId) query = query.eq('client_id', clientId)
     if (productId) query = query.eq('product_id', productId)
-    return unwrap(await query, 'load collections').map((row) => mapCollection(row as unknown as CollectionRow))
+    const collections = unwrap(await query, 'load collections').map((row) =>
+        mapCollection(row as unknown as CollectionRow),
+    )
+    // A client account doesn't see a collection with nothing in it for them (e.g. only internal articles)
+    return canEdit(user) ? collections : collections.filter((c) => c.articleCount > 0)
 }
 
 async function findCollection(collectionId: string) {
@@ -129,6 +141,7 @@ export async function getCollection(
         throw collectionNotFound()
     }
     const list = await loadCollectionArticles(collectionId, canEdit(user), user.clientIds)
+    if (!canEdit(user) && !list.length) throw collectionNotFound()
     return {
         collection: { ...mapCollection(row as unknown as CollectionRow), articleCount: list.length },
         articles: list,
@@ -145,8 +158,8 @@ async function collectionLinks(collectionId: string): Promise<TreeLink[]> {
 }
 
 /**
- * A collection's articles (editors: everything but archived; viewers: published only, within their client
- * scope), each attached to its nearest visible ancestor, so a published sub-article of a draft still shows
+ * A collection's articles (editors: everything but archived; client accounts: published, customer-facing
+ * only, within their client scope), each attached to its nearest visible ancestor, so a published sub-article of a draft still shows
  * in the tree.
  */
 async function loadCollectionArticles(
@@ -160,7 +173,8 @@ async function loadCollectionArticles(
         .eq('collection_id', collectionId)
         .order('position')
         .order('title')
-    query = includeDrafts ? query.neq('status', 'archived') : query.eq('status', 'published')
+    // Not the team: published, customer-facing articles only
+    query = includeDrafts ? query.neq('status', 'archived') : query.eq('status', 'published').eq('audience', 'customer')
     if (scope) query = query.or(clientScopeFilter(scope))
     const [rows, links] = await Promise.all([query, collectionLinks(collectionId)])
     const list = attachToVisibleAncestors(
@@ -356,7 +370,7 @@ export async function getArticles(user: SessionUser, query: ArticlesQuery): Prom
         .select(ARTICLE_SUMMARY_SELECT)
         .order('updated_at', { ascending: false })
         .limit(200)
-    if (!canEdit(user)) q = q.eq('status', 'published')
+    if (!canEdit(user)) q = q.eq('status', 'published').eq('audience', 'customer')
     else if (query.status) q = q.eq('status', query.status)
     else q = q.neq('status', 'archived')
     if (query.clientId && !inClientScope(user.clientIds, query.clientId)) return []
@@ -374,12 +388,12 @@ export async function getArticles(user: SessionUser, query: ArticlesQuery): Prom
     return withParentTitles(user, list)
 }
 
-/** Fills `parentTitle` for sub-articles ("in <Parent>"); viewers only see published parents' titles */
+/** Fills `parentTitle` for sub-articles ("in <Parent>"); client accounts only see readable parents' titles */
 async function withParentTitles(user: SessionUser, list: ArticleSummary[]): Promise<ArticleSummary[]> {
     const parentIds = [...new Set(list.map((a) => a.parentId).filter((id): id is string => !!id))]
     if (!parentIds.length) return list.map((a) => ({ ...a, parentTitle: null }))
     let query = supabaseAdmin().from('articles').select('id, title').in('id', parentIds)
-    query = canEdit(user) ? query.neq('status', 'archived') : query.eq('status', 'published')
+    query = canEdit(user) ? query.neq('status', 'archived') : query.eq('status', 'published').eq('audience', 'customer')
     if (user.clientIds) query = query.or(clientScopeFilter(user.clientIds))
     const titles = new Map(unwrap(await query, 'load articles').map((row) => [row.id, row.title]))
     return list.map((a) => ({ ...a, parentTitle: a.parentId ? (titles.get(a.parentId) ?? null) : null }))
@@ -394,12 +408,13 @@ async function loadArticle(articleId: string): Promise<Article | null> {
 }
 
 /**
- * The reader view. Viewers get 404 for anything unpublished or for another client, so neither can be
- * probed.
+ * The reader view. Client accounts get 404 for anything unpublished, internal or for another client, so none
+ * of them can be probed.
  */
 export async function getArticleView(user: SessionUser, articleId: string): Promise<ArticleView> {
     const article = await loadArticle(articleId)
     if (!article || (!canEdit(user) && article.status !== 'published')) throw notFound()
+    if (customerOnly(user) && article.audience !== 'customer') throw notFound()
     if (!inClientScope(user.clientIds, article.clientId)) throw notFound()
     if (!article.collectionId) return { article, collection: null }
     const { collection, articles } = await getCollection(user, article.collectionId).catch(() => ({
@@ -703,11 +718,17 @@ export async function restoreArticleRevision(user: SessionUser, articleId: strin
 /**
  * Ranked full-text search over articles and library assets (public.search_knowledge): shared knowledge
  * plus the clients in `scope` (null = every client), narrowed to `query.clientId` when given (a client
- * outside the scope finds nothing). `assets` false = articles only (people without the library).
+ * outside the scope finds nothing). `assets` false = articles only (people without the library); `customerOnly`
+ * leaves internal articles out (client accounts).
  */
 export async function searchKnowledge(
     query: SearchQuery,
-    { includeDrafts, scope, assets = true }: { includeDrafts: boolean; scope: ClientScope; assets?: boolean },
+    {
+        includeDrafts,
+        scope,
+        assets = true,
+        customerOnly = false,
+    }: { includeDrafts: boolean; scope: ClientScope; assets?: boolean; customerOnly?: boolean },
 ): Promise<SearchResult[]> {
     const clientIds = searchClientIds(scope, query.clientId)
     if (clientIds === undefined) return []
@@ -721,6 +742,7 @@ export async function searchKnowledge(
         p_types: allowed,
         p_include_drafts: includeDrafts,
         p_limit: query.limit,
+        p_customer_only: customerOnly,
     })
     if (result.error) throw toAppError(result.error, 'search')
     return (result.data ?? []).map((row) => {

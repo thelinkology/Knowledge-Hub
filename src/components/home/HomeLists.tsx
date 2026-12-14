@@ -8,7 +8,17 @@ import EmptyState from '@/components/shared/EmptyState'
 import { ClientStatusTag, ProductTags } from '@/components/shared/KnowledgeTags'
 import ArticleList from '@/components/knowledge/browse/ArticleList'
 import navigationIcon, { AddIcon, ForwardIcon } from '@/configs/icons.config'
-import { brdsPath, clientsPath, getBrdPath, getClientPath, intakesPath, knowledgePath } from '@/configs/app.config'
+import {
+    brdsPath,
+    chatPath,
+    clientsPath,
+    getBrdPath,
+    getClientPath,
+    intakesPath,
+    issuesPath,
+    knowledgePath,
+    libraryPath,
+} from '@/configs/app.config'
 import useSession from '@/utils/hooks/useSession'
 import { formatDate } from '@/utils/dates'
 import classNames from '@/utils/classNames'
@@ -32,7 +42,10 @@ export default function HomeLists({ overview, products, updates }: HomeListsProp
     const canManageClients = can('clients.manage')
     const canManageRequirements = can('requirements.manage')
     const seesClients = can('clients.read')
-    const hasQuickActions = canManageKnowledge || canManageClients || canManageRequirements
+    const canAddAssets = canManageKnowledge && can('library.read')
+    const canReport = can('issues.use') && seesClients
+    const canChat = can('chat.use')
+    const hasQuickActions = canManageKnowledge || canManageClients || canManageRequirements || canReport || canChat
     // Viewers have no side column (no clients or delivery work): the articles take the full width
     const hasAside = !!updates || hasQuickActions || seesClients || canManageRequirements
 
@@ -82,6 +95,21 @@ export default function HomeLists({ overview, products, updates }: HomeListsProp
                                 {canManageKnowledge && (
                                     <QuickAction href={knowledgePath} icon={navigationIcon.article}>
                                         New article
+                                    </QuickAction>
+                                )}
+                                {canAddAssets && (
+                                    <QuickAction href={libraryPath} icon={navigationIcon.library}>
+                                        New library asset
+                                    </QuickAction>
+                                )}
+                                {canReport && (
+                                    <QuickAction href={issuesPath} icon={navigationIcon.issues}>
+                                        Report an issue
+                                    </QuickAction>
+                                )}
+                                {canChat && (
+                                    <QuickAction href={chatPath} icon={navigationIcon.chat} trailing={<ForwardIcon />}>
+                                        Ask Chat
                                     </QuickAction>
                                 )}
                                 {canManageClients && (
@@ -167,7 +195,18 @@ function SeeAll({ href, label }: { href: string; label: string }) {
     )
 }
 
-function QuickAction({ href, icon, children }: { href: string; icon: ReactNode; children: ReactNode }) {
+function QuickAction({
+    href,
+    icon,
+    trailing = <AddIcon />,
+    children,
+}: {
+    href: string
+    icon: ReactNode
+    /** Right of the label: + for something new, → for somewhere to go */
+    trailing?: ReactNode
+    children: ReactNode
+}) {
     return (
         <li>
             <Link
@@ -181,7 +220,9 @@ function QuickAction({ href, icon, children }: { href: string; icon: ReactNode; 
                     {icon}
                 </span>
                 <span className="flex-1">{children}</span>
-                <AddIcon aria-hidden className="text-gray-400" />
+                <span aria-hidden className="text-gray-400">
+                    {trailing}
+                </span>
             </Link>
         </li>
     )

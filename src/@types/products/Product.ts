@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isBuiltInCardImage } from '@/utils/productCards'
 import { MilestoneSchema, type Milestone } from '@/@types/brds/Milestone'
 import { PRODUCT_THEMES, type ProductTheme } from './ProductThemeOptions'
 
@@ -9,7 +10,10 @@ export interface Product {
     name: string
     description: string
     theme: ProductTheme
-    /** Uploaded logo (/api/media/<id>) or an https link; empty = a monogram tile in the product colour */
+    /**
+     * The card's image: a built-in illustration (/product-cards/<key>.png, utils/productCards), or an image
+     * uploaded or linked before they were built in; empty = the one made for its code, else its initials
+     */
     logoUrl: string
     /** Milestones added to a BRD when this product is in scope */
     milestoneTemplate: Milestone[]
@@ -32,8 +36,12 @@ export const ProductSchema = z.object({
         .trim()
         .max(500)
         .refine(
-            (url) => url === '' || /^https:\/\/\S+$/i.test(url) || /^\/api\/media\/[0-9a-f-]{36}$/.test(url),
-            'Upload an image or use a full https:// link',
+            (url) =>
+                url === '' ||
+                isBuiltInCardImage(url) ||
+                /^https:\/\/\S+$/i.test(url) ||
+                /^\/api\/media\/[0-9a-f-]{36}$/.test(url),
+            'Pick one of the built-in images',
         )
         .default(''),
     milestoneTemplate: z.array(MilestoneSchema).max(20).default([]),

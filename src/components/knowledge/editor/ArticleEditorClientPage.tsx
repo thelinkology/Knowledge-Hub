@@ -64,7 +64,7 @@ export default function ArticleEditorClientPage({ articleId }: ArticleEditorClie
 const STATUS_CONFIRM: Partial<Record<PublishStatus, { title: string; body: string; confirm: string }>> = {
     draft: {
         title: 'Unpublish this article?',
-        body: 'Viewers and Copilot will no longer find it. You can publish it again at any time.',
+        body: 'Client accounts and Copilot will no longer find it. You can publish it again at any time.',
         confirm: 'Unpublish',
     },
     archived: {

@@ -22,7 +22,7 @@ import { tryGetErrorMessage } from '@/utils/errors'
 import { isOverdue } from '@/utils/issues'
 import classNames from '@/utils/classNames'
 import dayjs from 'dayjs'
-import type { IssueView } from '@/@types/issues/ClientIssue'
+import { ISSUE_VIEWS, type IssueView } from '@/@types/issues/ClientIssue'
 
 const { THead, TBody, Tr, Th, Td } = Table
 
@@ -34,13 +34,16 @@ interface IssueListProps {
     onReport: () => void
 }
 
-const VIEWS: { value: IssueView; label: string }[] = [
+/** "Waiting" is said from the reader's side: the client is the one waited on */
+const viewsFor = (audience: 'team' | 'client'): { value: IssueView; label: string }[] => [
     { value: 'open', label: 'Open' },
+    { value: 'waiting', label: audience === 'client' ? 'Waiting on you' : 'Waiting on client' },
+    { value: 'in_progress', label: 'In progress' },
     { value: 'resolved', label: 'Resolved' },
     { value: 'all', label: 'All' },
 ]
 
-const VIEW_CHOICES = VIEWS.map((v) => v.value)
+const VIEW_CHOICES = ISSUE_VIEWS
 
 /**
  * The issue log as a table: search, open / resolved / all (kept in the URL: `?state=resolved`), and (across
@@ -97,7 +100,7 @@ export default function IssueList({ clientId, audience, onReport }: IssueListPro
                     aria-label="Show"
                     className="lg:ml-auto"
                 >
-                    {VIEWS.map((v) => (
+                    {viewsFor(audience).map((v) => (
                         <Segment.Item key={v.value} value={v.value} type="button">
                             {v.label}
                         </Segment.Item>

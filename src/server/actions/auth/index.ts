@@ -1,6 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { notFound } from 'next/navigation'
+import { cookies } from 'next/headers'
 import { createClient } from '@supabase/supabase-js'
 import { createUserClient } from '@/server/data/supabase/server'
 import { isSupabaseConfigured, requireSupabaseConfig } from '@/server/data/supabase/config'
@@ -13,6 +14,7 @@ import {
 } from '@/@types/errors'
 import { hasPermission, rolePermissions, type Permission } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
+import { VIEW_AS_COOKIE, ViewAsSchema, type ViewingAs } from '@/@types/auth/ViewAs'
 import { authMessages, type AuthErrorCode } from '@/configs/authMessages.config'
 import type { EmailOnlyInput, ResetPasswordInput, SignInInput } from '@/@types/auth/AuthSchema'
 
@@ -35,20 +37,47 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
         .maybeSingle()
     if (!profile) return null
 
+    // An administrator viewing the hub as another role: that role and those clients, read-only
+    const viewingAs = profile.role === 'admin' ? await readViewAs(supabase) : null
+    const role = viewingAs?.role ?? profile.role
+
     // Viewers read shared knowledge plus their own clients'; other roles read every client
-    const clientIds = hasPermission(profile.role, 'clients.read')
+    const clientIds = hasPermission(role, 'clients.read')
         ? null
-        : profile.client_members.map((m) => m.client_id)
+        : (viewingAs?.clientIds ?? profile.client_members.map((m) => m.client_id))
 
     return {
         id: profile.id,
         email: profile.email,
         name: profile.display_name,
-        role: profile.role,
-        permissions: [...rolePermissions[profile.role]],
+        role,
+        permissions: [...rolePermissions[role]],
         clientIds,
+        ...(viewingAs ? { viewingAs } : {}),
     }
 })
+
+/**
+ * The "View as" cookie, if it's well formed and names clients that exist (callers have checked the person is an
+ * administrator: for anyone else it's ignored). Unknown clients are dropped; a client account with none left
+ * isn't a view at all.
+ */
+async function readViewAs(supabase: Awaited<ReturnType<typeof createUserClient>>): Promise<ViewingAs | null> {
+    const raw = (await cookies()).get(VIEW_AS_COOKIE)?.value
+    if (!raw) return null
+    let parsed: unknown
+    try {
+        parsed = JSON.parse(raw)
+    } catch {
+        return null
+    }
+    const choice = ViewAsSchema.safeParse(parsed)
+    if (!choice.success) return null
+    if (choice.data.role !== 'viewer') return { role: choice.data.role, clientIds: [], clientNames: [] }
+    const { data: clients } = await supabase.from('clients').select('id, name').in('id', choice.data.clientIds)
+    if (!clients?.length) return null
+    return { role: 'viewer', clientIds: clients.map((c) => c.id), clientNames: clients.map((c) => c.name) }
+}
 
 export async function requireUser(): Promise<SessionUser> {
     const user = await getCurrentUser()
@@ -185,6 +214,8 @@ export async function updatePassword({ password }: ResetPasswordInput) {
 export async function signOut() {
     const supabase = await createUserClient()
     await supabase.auth.signOut()
+    // A "view as" ends with the session
+    ;(await cookies()).delete(VIEW_AS_COOKIE)
 }
 
 export type EmailLinkType = 'signup' | 'email' | 'recovery' | 'email_change' | 'invite' | 'magiclink'

@@ -62,7 +62,7 @@ export default function AssetEditorClientPage({ assetId }: AssetEditorClientPage
 const STATUS_CONFIRM: Partial<Record<PublishStatus, { title: string; body: string; confirm: string }>> = {
     draft: {
         title: 'Unpublish this asset?',
-        body: 'Viewers and Copilot will no longer find it. You can publish it again at any time.',
+        body: 'Copilot will no longer find it. You can publish it again at any time.',
         confirm: 'Unpublish',
     },
     archived: {

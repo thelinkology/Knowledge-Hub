@@ -22,7 +22,7 @@ export default function PrivacyPage() {
                 <h2>What we store about you</h2>
                 <ul>
                     <li>Your name and work email, so you can sign in and so content shows who wrote it.</li>
-                    <li>Your role (viewer, editor or administrator), set by an administrator.</li>
+                    <li>Your role (client, editor or administrator), set by an administrator.</li>
                     <li>A record of significant changes you make (publishing, roles, deletions) in the audit log.</li>
                 </ul>
 

@@ -33,6 +33,18 @@ function assertSameOrigin(req: NextRequest) {
     if (origin && origin !== req.nextUrl.origin) throw new ForbiddenError('Cross-site request blocked.', 'BAD_ORIGIN')
 }
 
+/** Ending (or changing) a "view as" is the one change allowed while it's on */
+const VIEW_AS_PATH = '/api/me/view-as'
+
+/** While an administrator views the hub as someone else, everything is read-only */
+function assertNotViewingAs(req: NextRequest, user: SessionUser) {
+    if (!user.viewingAs || !UNSAFE_METHODS.has(req.method) || req.nextUrl.pathname === VIEW_AS_PATH) return
+    throw new ForbiddenError(
+        'You’re viewing the hub as someone else, so nothing can be changed. Stop viewing as (the banner at the top) and try again.',
+        'VIEWING_AS',
+    )
+}
+
 /** Wraps a route: thrown errors become JSON error responses with the right status. */
 export const apiHandler =
     <P extends Record<string, string> = Record<string, string>>(handler: ApiRouteHandler<P>) =>
@@ -55,6 +67,7 @@ export const apiAuthHandler = <P extends Record<string, string> = Record<string,
 ) =>
     apiHandler<P>(async (req, ctx) => {
         const user = await requireUser()
+        assertNotViewingAs(req, user)
         if (permission) assertPermission(user, permission)
         return handler(req, ctx, user)
     })

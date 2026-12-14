@@ -121,7 +121,7 @@ export default function UsersClientPage() {
             <PageHeader
                 eyebrow="Administration"
                 title="Users & roles"
-                description="Who can sign in, what each person can do, and which clients a viewer belongs to. Every change is recorded in the audit log."
+                description="Who can sign in, what each person can do, and which clients a client account belongs to. Every change is recorded in the audit log."
                 actions={
                     <Button variant="solid" size="sm" icon={<AddUserIcon />} onClick={() => setInviting(true)}>
                         Add someone

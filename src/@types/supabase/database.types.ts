@@ -2242,6 +2242,7 @@ export type Database = {
                     p_types?: string[]
                     p_include_drafts?: boolean
                     p_limit?: number
+                    p_customer_only?: boolean
                 }
                 Returns: {
                     item_type: string

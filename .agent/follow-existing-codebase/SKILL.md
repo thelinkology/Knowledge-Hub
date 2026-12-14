@@ -90,7 +90,7 @@ Page, component, API route, server action, store, SQL migration, agent endpoint,
 | Tests | Vitest: pure logic (`src/utils/*.test.ts`) + SQL in PGlite (`tests/db/*.test.ts`) |
 | Lint / format | ESLint flat config (next core-web-vitals + typescript + prettier); Prettier: single quotes, no semicolons, 4 spaces, width 120 |
 
-Roles: `viewer`, `editor`, `admin` (`profiles.role`, set only by admins; new accounts are viewers; accounts are created only by admins — no self sign-up). Permissions in
+Roles: `viewer` (shown as **Client**: client accounts), `editor`, `admin` (`profiles.role`, set only by admins; new accounts are client accounts; accounts are created only by admins — no self sign-up). Client accounts read **customer-facing** knowledge only (`audience = 'customer'`, published, shared or their clients'): every article read for a non-editor filters on it (`customerOnly(user)` in `actions/knowledge`), and RLS / `search_knowledge` agree. Permissions in
 `@types/auth/Roles.ts`: `knowledge.read`, `knowledge.manage`, `clients.manage`, `requirements.manage`,
 `settings.manage`, `users.manage`, `audit.view`, `issues.use` (every role: the issue log; viewers only for their own clients). API routes use `apiAuthHandler(permission, …)`; pages use
 `requirePagePermission(permission)`; the UI hides actions with `useSession().can(permission)` (presentation only).
@@ -117,7 +117,10 @@ Roles: `viewer`, `editor`, `admin` (`profiles.role`, set only by admins; new acc
    they act as their owner — drafts readable, client workspace endpoints (`/api/v1/clients/[client]/*`,
    `agentWorkspaceHandler`) usable — through the same actions as the web UI, audited with `apiKeyId`. They are
    shown once, never revealable, and stop working when the owner loses `clients.manage`.
-7. **Roles never come from user input** (account metadata is ignored by `handle_new_user`).
+7. **Roles never come from user input** (account metadata is ignored by `handle_new_user`). The one exception is
+   **View as** (administrators only): an httpOnly cookie that `getCurrentUser` honours only when the real profile is
+   an admin, giving the session a lower role (`viewer` + chosen clients, or `editor`) and `user.viewingAs`;
+   `apiAuthHandler` refuses every write while it's on (except `/api/me/view-as`), and it's audited.
 8. **Audit** consequential changes with `recordAudit()` (roles, invites, publishing, deletions, BRD generation, keys).
    In actions a personal key can reach, pass the `SessionUser` (not `user.id`) so the key is recorded.
    Separately, client work (tasks, issues, files, builds, decisions, events) is written to the client's **activity

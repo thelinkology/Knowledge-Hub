@@ -360,7 +360,7 @@ export async function findKbSourceHref(user: SessionUser, productCode: string, p
     const article = unwrapMaybe(
         await db
             .from('articles')
-            .select('id, status, client_id')
+            .select('id, status, audience, client_id')
             .eq('collection_id', collection.id)
             .in('source_path', path.endsWith('/') ? [path] : [path, `${path}/`])
             .limit(1)
@@ -369,7 +369,8 @@ export async function findKbSourceHref(user: SessionUser, productCode: string, p
     )
     if (article) {
         const visible =
-            (canEdit(user) || article.status === 'published') && inClientScope(user.clientIds, article.client_id)
+            (canEdit(user) || (article.status === 'published' && article.audience === 'customer')) &&
+            inClientScope(user.clientIds, article.client_id)
         return visible ? getArticlePath(article.id) : null
     }
     if (!collection.product_id || !hasPermission(user.role, 'library.read')) return null
