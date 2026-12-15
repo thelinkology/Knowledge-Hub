@@ -26,6 +26,7 @@ components, deployed on Vercel. Conventions for contributors (human or AI) are i
 | Viewer (default for new accounts) | Read published shared knowledge plus the knowledge of the clients an administrator assigns them to (Administration → Users & roles). No library or client pages |
 | Editor | Write and publish knowledge and library assets, manage clients, run intakes and BRDs |
 | Administrator | Everything, plus users & roles, products, intake questions and rules, Copilot API keys, audit log |
+| Admin approver | Everything an administrator can, plus approving the team's timesheets |
 
 ## Local setup
 
@@ -49,7 +50,7 @@ components, deployed on Vercel. Conventions for contributors (human or AI) are i
    **Add someone**: an emailed invitation, or a password you set and share):
 
    ```sql
-   update public.profiles set role = 'admin' where email = 'you@company.com';
+   update public.profiles set role = 'admin' where email = 'you@company.com';  -- or 'approver', to also approve timesheets
    ```
 
 7. **Optional sample data**: paste `supabase/seed/sample_data.sql` into the SQL editor and run it (after step 6, so

@@ -3,6 +3,7 @@ import {
     datesAfterDrag,
     dragSpan,
     ganttRange,
+    ganttRows,
     isoWeek,
     mondayOf,
     monthCells,
@@ -111,5 +112,61 @@ describe('dragging', () => {
             startsOn: '2026-08-06',
             dueOn: '2026-08-10',
         })
+    })
+})
+
+describe('ganttRows', () => {
+    const task = (
+        number: number,
+        parent: number | null,
+        startsOn: string | null,
+        dueOn: string | null,
+        status = 'todo',
+    ) => ({ id: `t${number}`, number, parentId: parent ? `t${parent}` : null, startsOn, dueOn, status })
+    const OPTIONS = { collapsed: new Set<string>(), showDone: true, unscheduledOpen: true }
+    const shown = (tasks: ReturnType<typeof task>[], options = {}) =>
+        ganttRows(tasks, { ...OPTIONS, ...options }).rows.map((r) => (r.kind === 'task' ? r.task.number : r.label))
+
+    const tasks = [
+        task(1, null, '2026-12-14', '2026-12-18'),
+        task(2, 1, '2026-12-16', '2026-12-18'),
+        task(3, 1, '2026-12-14', '2026-12-15', 'done'),
+        task(4, 1, null, null),
+        task(5, null, '2026-12-01', '2026-12-04'),
+        task(6, null, null, null),
+    ]
+
+    it('puts subtasks under their main task, by start, the undated last', () => {
+        expect(shown(tasks)).toEqual([5, 1, 3, 2, 4, 'Not scheduled', 6])
+        expect(shown(tasks, { unscheduledOpen: false })).toEqual([5, 1, 3, 2, 4, 'Not scheduled'])
+    })
+
+    it('folds a main task’s subtasks without changing the days the chart covers', () => {
+        const folded = ganttRows(tasks, { ...OPTIONS, collapsed: new Set(['t1', 't5']) })
+        expect(folded.rows.map((r) => (r.kind === 'task' ? r.task.number : r.label))).toEqual([
+            5,
+            1,
+            'Not scheduled',
+            6,
+        ])
+        expect(folded.rows[0]).toMatchObject({ subtasks: 0, collapsed: false })
+        expect(folded.rows[1]).toMatchObject({ subtasks: 3, collapsed: true })
+        expect(folded.spans).toEqual(ganttRows(tasks, OPTIONS).spans)
+    })
+
+    it('gives a main task without dates its subtasks’ span, as a summary', () => {
+        const { rows } = ganttRows(
+            [task(1, null, null, null), task(2, 1, '2026-12-16', null), task(3, 1, null, '2026-12-22')],
+            OPTIONS,
+        )
+        expect(rows[0]).toMatchObject({ summary: true, span: { start: '2026-12-16', end: '2026-12-22' } })
+        expect(rows).toHaveLength(3)
+    })
+
+    it('hides done work, but not a done main task that still has an open subtask', () => {
+        expect(shown(tasks, { showDone: false })).toEqual([5, 1, 2, 4, 'Not scheduled', 6])
+        const half = [task(1, null, '2026-12-14', null, 'done'), task(2, 1, null, null), task(3, 1, null, null, 'done')]
+        expect(shown(half, { showDone: false })).toEqual([1, 2])
+        expect(shown([half[0], half[2]], { showDone: false })).toEqual([])
     })
 })

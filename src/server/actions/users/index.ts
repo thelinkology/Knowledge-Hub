@@ -5,7 +5,7 @@ import { recordAudit } from '@/server/actions/audit'
 import { sendSignInLink } from '@/server/actions/auth'
 import { assertClientsExist } from '@/server/actions/clients'
 import { ConflictError, DataError, NotFoundError } from '@/@types/errors'
-import { ROLES, type Role } from '@/@types/auth/Roles'
+import { ROLES, TEAM_ROLES, type Role } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 import type { Collection } from '@/@types/common'
 import type {
@@ -87,7 +87,7 @@ export async function getPeople(): Promise<PersonOption[]> {
         await supabaseAdmin()
             .from('profiles')
             .select('id, display_name')
-            .in('role', ['editor', 'admin'])
+            .in('role', [...TEAM_ROLES])
             .order('display_name')
             .limit(500),
         'load people',

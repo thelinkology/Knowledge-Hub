@@ -41,6 +41,7 @@ const config: Config = {
                 'info-subtle': 'var(--info-subtle)',
                 warning: 'var(--warning)',
                 'warning-subtle': 'var(--warning-subtle)',
+                'chart-other': 'var(--chart-other)',
                 'brand-ink': 'var(--brand-ink)',
                 'brand-accent': 'var(--brand-accent)',
                 folder: 'var(--folder)',

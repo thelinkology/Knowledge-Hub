@@ -42,7 +42,7 @@ Never jump directly to step 5.
 
 ### Step 1 — Understand the request
 Page, component, API route, server action, store, SQL migration, agent endpoint, or fix? Which role(s) use it
-(viewer / editor / admin) and which permission guards it?
+(viewer / editor / admin / approver) and which permission guards it?
 
 ### Step 2 — Search the codebase, in this order
 1. `src/components/ui/` — Ecme design-system primitives (Button, Card, Table, Tabs, Form, Select, Dialog, Segment…)
@@ -51,7 +51,7 @@ Page, component, API route, server action, store, SQL migration, agent endpoint,
    ProductLogo, MilestonesEditor, VersionHistoryDialog, MoveToFolderDialog, FolderTile, BrowserTile, AvatarStack,
    CommentThread, MentionTextarea, MentionText, **editor/MarkdownBodyEditor**)
 3. `src/components/<feature>/` — `knowledge/`, `library/`, `clients/` (+ `workspace/`, `tasks/`, `calendar/`), `issues/`,
-   `activity/`, `workload/`, `chat/`, `instructions/`, `intakes/`, `brds/`, `admin/`, `home/`, `profile/`, `welcome/`;
+   `activity/`, `workload/`, `time/`, `chat/`, `instructions/`, `intakes/`, `brds/`, `admin/`, `home/`, `profile/`, `welcome/`;
    app shell in `template/`
 4. `src/services/<entity>/` — browser API functions + SWR hooks
 5. `src/stores/` — Zustand stores (`AppStores.ts` and per-feature `*Stores.ts`, `createResourceStore.ts`)
@@ -90,10 +90,10 @@ Page, component, API route, server action, store, SQL migration, agent endpoint,
 | Tests | Vitest: pure logic (`src/utils/*.test.ts`) + SQL in PGlite (`tests/db/*.test.ts`) |
 | Lint / format | ESLint flat config (next core-web-vitals + typescript + prettier); Prettier: single quotes, no semicolons, 4 spaces, width 120 |
 
-Roles: `viewer` (shown as **Client**: client accounts), `editor`, `admin` (`profiles.role`, set only by admins; new accounts are client accounts; accounts are created only by admins — no self sign-up). Client accounts read **customer-facing** knowledge only (`audience = 'customer'`, published, shared or their clients'): every article read for a non-editor filters on it (`customerOnly(user)` in `actions/knowledge`), and RLS / `search_knowledge` agree. Permissions in
-`@types/auth/Roles.ts`: `knowledge.read`, `knowledge.manage`, `clients.manage`, `requirements.manage`,
+Roles: `viewer` (shown as **Client**: client accounts), `editor`, `admin`, `approver` (shown as **Admin approver**: an administrator who also approves timesheets) (`profiles.role`, set only by admins; new accounts are client accounts; accounts are created only by admins — no self sign-up). Client accounts read **customer-facing** knowledge only (`audience = 'customer'`, published, shared or their clients'): every article read for a non-editor filters on it (`customerOnly(user)` in `actions/knowledge`), and RLS / `search_knowledge` agree. Permissions in
+`@types/auth/Roles.ts`: `knowledge.read`, `knowledge.manage`, `clients.manage`, `time.track` (log your own hours; reports need `clients.read`, buckets `clients.manage`), `time.approve` (approve timesheets: admin approvers only), `requirements.manage`,
 `settings.manage`, `users.manage`, `audit.view`, `issues.use` (every role: the issue log; viewers only for their own clients). API routes use `apiAuthHandler(permission, …)`; pages use
-`requirePagePermission(permission)`; the UI hides actions with `useSession().can(permission)` (presentation only).
+`requirePagePermission(permission)`; the UI hides actions with `useSession().can(permission)` (presentation only). Check a permission where there is one; otherwise `isAdminRole(role)` for “an administrator” and `TEAM_ROLES` for “works on clients”, never `role === 'admin'`.
 
 ---
 
@@ -123,7 +123,7 @@ Roles: `viewer` (shown as **Client**: client accounts), `editor`, `admin` (`prof
    `apiAuthHandler` refuses every write while it's on (except `/api/me/view-as`), and it's audited.
 8. **Audit** consequential changes with `recordAudit()` (roles, invites, publishing, deletions, BRD generation, keys).
    In actions a personal key can reach, pass the `SessionUser` (not `user.id`) so the key is recorded.
-   Separately, client work (tasks, issues, files, builds, decisions, events) is written to the client's **activity
+   Separately, client work (tasks, issues, files, builds, decisions, events, hours buckets) is written to the client's **activity
    log** with `recordActivity()` (never throws; `shared_with_client` only for issue activity; pass all of a save's
    entries as one array). Add a line there when a new client-workspace change lands. Where the page doesn't read
    the log back straight away, `recordActivityAfterResponse()` writes it after the response (Next's `after()`,
@@ -147,7 +147,7 @@ tests/db/              → PGlite tests for SQL functions and RLS (testDb.ts shi
 src/
 ├── @types/            → Types, zod schemas, *Options maps, one folder per entity; supabase/database.types.ts (generated)
 ├── app/
-│   ├── layout.tsx     → html/body, fonts, theme cookie, ThemeProvider, SWRAppConfig
+│   ├── layout.tsx     → html/body, fonts, theme cookie, EmotionRegistry, ThemeProvider, SWRAppConfig
 │   ├── (auth)/        → login, password reset (public); welcome/ → public home page for signed-out visitors
 │   ├── (portal)/      → app shell (PostLoginLayout); page.tsx files are server components; loading.tsx → PageSkeleton
 │   ├── api/<route>/route.ts → validate (zod) → server action → response
@@ -211,7 +211,7 @@ src/
 ### The editor (reuse it — don't build another)
 `components/shared/editor/MarkdownBodyEditor` is the one content editor: preview (the default, first; an empty
 body opens the visual editor) / visual (TipTap) / Markdown / side-by-side, image upload (paste/drop/library/link), YouTube/Vimeo, callouts, tables, full screen.
-Use it inside a react-hook-form `FormProvider` with `name="<field>"`. New block types must be added to
+Use it inside a react-hook-form `FormProvider` with `name="<field>"`; `compact` starts small and grows with the content (a field in a dialog). New block types must be added to
 `utils/lessonDoc.ts` (both directions + a test) before the editor offers them.
 
 ---
@@ -303,6 +303,8 @@ const form = useForm<ClientInput>({ resolver: zodResolver(ClientSchema), default
   `LogoMark` tile or plain, `--brand-*` tokens). Change the mark in `Logo.tsx` **and** `scripts/generate-brand-assets.mjs`,
   then run the script. Side-nav items have a tone (`navigationTone` in `configs/navigation.config`, `others/_brand.css`):
   grey at rest, tinted on hover, a gradient tile on the current page — a new nav item gets a tone there
+- Charts are hand-built (`WorkloadChart`, `time/HoursCharts`): two series are `primary` + `chart-other` with a legend,
+  a tooltip on hover and focus, and text in text colours
 - Always add `dark:` variants; light is the default theme, dark must stay accessible
 - Radius: `rounded-lg` small, `rounded-xl` controls, `rounded-2xl` cards/panels/dialogs
 - Icons only from `@/configs/icons.config` (semantic names; nav keys in the default map)
@@ -329,6 +331,9 @@ const form = useForm<ClientInput>({ resolver: zodResolver(ClientSchema), default
 - Every async action shows progress (`loading`) and ends in a toast (`toastSuccess` / `toastError(msg, error)`); success
   toasts last 4 s, toasts are announced (`role="status"` / `"alert"`)
 - Errors say what happened **and what to do next**; empty states explain why and offer the next step
+- Popouts read calm (`components/_dialog.css` restyles fields inside `.dialog-content`): the title and the main action
+  carry the weight, labels are medium, values regular. Cancel is a `plain` button; `ConfirmDialog` shows an icon for
+  `success` / `warning` / `danger` only. Don't bold fields or labels in a dialog
 - Destructive actions use `ConfirmDialog` (`warning`/`danger`) and say what can't be undone; a soft delete's success
   toast also offers **Undo** (a `Button` in the toast, `toastClear` on click; see `ClientFilesTab`)
 - Editors: Ctrl/Cmd+S saves, unsaved-changes guard, a publish checklist, version history where content is versioned

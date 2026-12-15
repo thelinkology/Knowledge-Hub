@@ -230,7 +230,7 @@ export default function UploadFilesDialog({ clientId, builds, target, onClose, o
                     </Button>
                 ) : (
                     <>
-                        <Button onClick={onClose} disabled={busy}>
+                        <Button variant="plain" onClick={onClose} disabled={busy}>
                             Cancel
                         </Button>
                         <Button

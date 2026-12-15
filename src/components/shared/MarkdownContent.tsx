@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import type { Element, ElementContent } from 'hast'
 import VideoEmbed from './markdown/VideoEmbed'
 import remarkCallouts from './markdown/remarkCallouts'
+import remarkLineBreaks from './markdown/remarkLineBreaks'
 import rehypeHeadingIds from './markdown/rehypeHeadingIds'
 import { BestPracticeIcon, ImageIcon, InfoIcon, WarningIcon } from '@/configs/icons.config'
 import { CALLOUT_TYPES, calloutLabel, imageHost, isInternalImage, parseVideoUrl, type CalloutType } from '@/utils/media'
@@ -16,6 +17,8 @@ interface MarkdownContentProps {
     internalLinks?: boolean
     /** Give h2/h3 headings ids, for the “In this article” outline */
     headingIds?: boolean
+    /** Show single line breaks as typed, instead of joining the lines (short notes such as a decision's details) */
+    lineBreaks?: boolean
     /**
      * `internal`: only images this app serves are loaded; any other shows as a link naming its host. Use it for
      * text the team doesn't write (a client's issue, a Chat answer), so an image can't report who read it or carry
@@ -25,6 +28,7 @@ interface MarkdownContentProps {
 }
 
 const REMARK_PLUGINS = [remarkGfm, remarkCallouts]
+const LINE_BREAK_PLUGINS = [...REMARK_PLUGINS, remarkLineBreaks]
 const HEADING_ID_PLUGINS = [rehypeHeadingIds]
 
 /** The paragraph's only element, ignoring whitespace (an image or link on a line of its own) */
@@ -56,6 +60,7 @@ export default function MarkdownContent({
     className,
     internalLinks = true,
     headingIds,
+    lineBreaks,
     images = 'all',
 }: MarkdownContentProps) {
     const components: Components = {
@@ -150,7 +155,7 @@ export default function MarkdownContent({
             )}
         >
             <ReactMarkdown
-                remarkPlugins={REMARK_PLUGINS}
+                remarkPlugins={lineBreaks ? LINE_BREAK_PLUGINS : REMARK_PLUGINS}
                 rehypePlugins={headingIds ? HEADING_ID_PLUGINS : undefined}
                 components={components}
             >

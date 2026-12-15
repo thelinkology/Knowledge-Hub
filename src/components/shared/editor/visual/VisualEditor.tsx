@@ -11,6 +11,8 @@ import { docToMarkdown, markdownToDoc, type DocNode } from '@/utils/lessonDoc'
 import { tryGetErrorMessage } from '@/utils/errors'
 import classNames from '@/utils/classNames'
 
+const MIN_HEIGHT = { compact: 'min-h-32', default: 'min-h-80', tall: 'min-h-[70vh]' }
+
 interface VisualEditorProps {
     /** The content as Markdown (what's saved) */
     value: string
@@ -22,7 +24,8 @@ interface VisualEditorProps {
     pendingInsert: DocNode | null
     onInserted: () => void
     onUploading: (delta: number) => void
-    tall?: boolean
+    /** The least height; it grows with the content either way */
+    size?: keyof typeof MIN_HEIGHT
     /** Shown while empty */
     placeholder: string
     editorId: string
@@ -43,7 +46,7 @@ export default function VisualEditor({
     pendingInsert,
     onInserted,
     onUploading,
-    tall,
+    size = 'default',
     placeholder,
     editorId,
     ariaLabel,
@@ -80,7 +83,7 @@ export default function VisualEditor({
                 'aria-label': ariaLabel,
                 class: classNames(
                     'lesson-content lesson-editor prose max-w-none dark:prose-invert prose-headings:font-semibold prose-a:text-primary',
-                    tall ? 'min-h-[70vh]' : 'min-h-80',
+                    MIN_HEIGHT[size],
                 ),
             },
             handlePaste: (_view, event) => {

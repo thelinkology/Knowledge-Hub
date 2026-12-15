@@ -33,4 +33,74 @@
     .dialog-overlay-before-close {
         opacity: 0;
     }
+
+    /*
+     * The editor's full screen inside a dialog covers the window: a transform or a backdrop filter would make it
+     * fixed to the dialog instead
+     */
+    .dialog-overlay:has(.editor-full-screen) {
+        backdrop-filter: none;
+
+        .dialog-content {
+            transform: none;
+        }
+    }
+
+    /*
+     * Popouts read calm: the title and the main action carry the weight. Labels are medium, and what is typed or
+     * picked is regular, on a lighter field with a hairline border.
+     */
+    .dialog-content {
+        .form-label {
+            @apply text-sm font-medium text-gray-700 dark:text-gray-200;
+
+            &.invalid {
+                @apply text-error;
+            }
+        }
+
+        .form-item {
+            @apply mb-6;
+        }
+
+        .form-explain {
+            @apply text-xs font-medium;
+        }
+
+        .input {
+            @apply font-normal;
+        }
+
+        .input:not(.input-invalid, :focus) {
+            @apply bg-gray-50 border-gray-200 dark:bg-gray-900 dark:border-gray-700;
+        }
+
+        .select-placeholder,
+        .select-input-container,
+        .select-single-value {
+            @apply font-normal;
+        }
+
+        /* The select's own fill is a utility class, which only an important declaration can replace */
+        .select-control:not(.select-control-focused, .select-control-invalid) {
+            @apply bg-gray-50! border-gray-200 dark:bg-gray-900! dark:border-gray-700;
+        }
+
+        .select-indicators-container {
+            @apply text-xl text-gray-500 dark:text-gray-400;
+        }
+
+        .select-multi-value,
+        .select-option {
+            @apply font-medium;
+        }
+
+        .segment-item {
+            @apply font-medium;
+        }
+
+        .button {
+            @apply font-semibold;
+        }
+    }
 }

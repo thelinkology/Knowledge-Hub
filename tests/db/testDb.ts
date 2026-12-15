@@ -33,6 +33,9 @@ const SUPABASE_SHIM = `
     alter default privileges in schema public grant all on sequences to service_role;
 `
 
+/** A migration's SQL, to apply by hand to a database made without it */
+export const readMigration = (file: string) => readFileSync(join(MIGRATIONS_DIR, file), 'utf8')
+
 /** A fresh in-memory Postgres with every migration applied (or only those `only` accepts, in order). */
 export async function createTestDb(only: (file: string) => boolean = () => true) {
     const db = new PGlite()
@@ -41,7 +44,7 @@ export async function createTestDb(only: (file: string) => boolean = () => true)
         .filter((f) => f.endsWith('.sql') && only(f))
         .sort()) {
         try {
-            await db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'))
+            await db.exec(readMigration(file))
         } catch (error) {
             throw new Error(`Migration ${file} failed: ${(error as Error).message}`)
         }
@@ -51,7 +54,7 @@ export async function createTestDb(only: (file: string) => boolean = () => true)
 
 export type TestDb = Awaited<ReturnType<typeof createTestDb>>
 
-export type TestRole = 'viewer' | 'editor' | 'admin'
+export type TestRole = 'viewer' | 'editor' | 'admin' | 'approver'
 
 /**
  * Creates an auth user (the sign-up trigger makes the viewer profile) and, like an administrator would,

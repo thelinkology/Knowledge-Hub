@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { boardIndex, dropIndex, moveTask, taskAssignees, taskCode, taskColumns, tasksAssignedTo } from './taskBoard'
+import {
+    boardIndex,
+    dropIndex,
+    moveTask,
+    subtaskProgress,
+    subtasksOf,
+    taskAssignees,
+    taskCode,
+    taskColumns,
+    tasksAssignedTo,
+} from './taskBoard'
 import type { ClientTask, TaskStatus } from '@/@types/tasks/ClientTask'
 
 const task = (number: number, status: TaskStatus, position: number): ClientTask => ({
     id: `t${number}`,
     number,
     code: taskCode(number),
+    parentId: null,
     title: `Task ${number}`,
     details: '',
     status,
@@ -31,6 +42,8 @@ describe('task board', () => {
     it('codes tasks', () => {
         expect(taskCode(7)).toBe('T-007')
         expect(taskCode(1234)).toBe('T-1234')
+        expect(taskCode(1, 2)).toBe('T-002.1')
+        expect(taskCode(12, 1234)).toBe('T-1234.12')
     })
 
     it('orders each column by position', () => {
@@ -94,5 +107,35 @@ describe('task board', () => {
         // An empty shown column → the bottom
         expect(boardIndex(board, shown, 't2', 'in_review', 0)).toBe(0)
         expect(boardIndex(board, [board[1]], 't2', 'done', 0)).toBe(1)
+    })
+})
+
+describe('subtasks', () => {
+    const sub = (number: number, parent: number, status: TaskStatus, position: number): ClientTask => ({
+        ...task(number, status, position),
+        parentId: `t${parent}`,
+    })
+    const ann = { id: 'a', name: 'Ann' }
+    const board = [task(1, 'todo', 0), task(2, 'todo', 1), sub(3, 1, 'done', 1), sub(4, 1, 'todo', 0)]
+    const numbers = (tasks: ClientTask[]) => tasks.map((t) => t.number)
+
+    it('stay out of the columns and of a move', () => {
+        expect(titles(board)).toMatchObject({ todo: [1, 2], done: [] })
+        const moved = moveTask(board, 't1', 'done', 0)
+        expect(titles(moved)).toMatchObject({ todo: [2], done: [1] })
+        expect(moved.filter((t) => t.parentId)).toEqual(board.filter((t) => t.parentId))
+    })
+
+    it('are listed in order and counted per main task', () => {
+        expect(numbers(subtasksOf(board, 't1'))).toEqual([4, 3])
+        expect(subtasksOf(board, 't2')).toEqual([])
+        expect([...subtaskProgress(board)]).toEqual([['t1', { done: 1, total: 2 }]])
+    })
+
+    it('keep their main task when only they are someone’s, and all come with a main task that is', () => {
+        const onSubtask = board.map((t) => (t.number === 4 ? { ...t, assignees: [ann] } : t))
+        expect(numbers(tasksAssignedTo(onSubtask, 'a'))).toEqual([1, 4])
+        const onMain = board.map((t) => (t.number === 1 ? { ...t, assignees: [ann] } : t))
+        expect(numbers(tasksAssignedTo(onMain, 'a'))).toEqual([1, 3, 4])
     })
 })

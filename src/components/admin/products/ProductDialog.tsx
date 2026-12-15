@@ -302,7 +302,7 @@ export default function ProductDialog({ product, nextSortOrder, onClose }: Produ
                 </Form>
             </FormProvider>
             <div className="-mx-6 mt-4 flex flex-col-reverse gap-2 border-t border-gray-200 px-6 py-4 sm:flex-row sm:justify-end dark:border-gray-700">
-                <Button type="button" onClick={close} disabled={isSubmitting}>
+                <Button type="button" variant="plain" onClick={close} disabled={isSubmitting}>
                     Cancel
                 </Button>
                 <Button variant="solid" type="submit" form={FORM_ID} loading={isSubmitting}>

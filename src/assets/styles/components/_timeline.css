@@ -24,11 +24,12 @@
     }
 
     .timeline-item-wrapper {
-        @apply flex flex-auto;
+        @apply flex flex-auto min-w-0;
     }
 
     .timeline-item-content {
-        @apply ml-4 rtl:mr-4 pb-6 pt-0.5 w-full;
+        /* May be narrower than its longest line, so long text wraps or truncates inside the card */
+        @apply ml-4 rtl:mr-4 pb-6 pt-0.5 w-full min-w-0;
     }
 
     .timeline-item-content-last {

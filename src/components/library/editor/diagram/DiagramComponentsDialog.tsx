@@ -307,7 +307,7 @@ function ComponentForm({ component, onDirtyChange, onDone, onBack }: ComponentFo
                     </div>
                 </div>
                 <div className="-mx-6 mt-4 flex justify-end gap-2 border-t border-gray-200 px-6 py-3 dark:border-gray-700">
-                    <Button size="sm" type="button" onClick={onBack} disabled={isSubmitting}>
+                    <Button size="sm" type="button" variant="plain" onClick={onBack} disabled={isSubmitting}>
                         Cancel
                     </Button>
                     <Button size="sm" variant="solid" type="submit" loading={isSubmitting}>

@@ -459,7 +459,7 @@ export default function QuestionDialog({ question, questions, usedByRules, onClo
                 </Form>
             </FormProvider>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button onClick={onClose} disabled={isSubmitting}>
+                <Button variant="plain" onClick={onClose} disabled={isSubmitting}>
                     Cancel
                 </Button>
                 <Button variant="solid" type="submit" form={FORM_ID} loading={isSubmitting}>

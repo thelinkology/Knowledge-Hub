@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Table from '@/components/ui/Table'
@@ -11,7 +11,7 @@ import Loading from '@/components/shared/Loading'
 import MarkdownContent from '@/components/shared/MarkdownContent'
 import VersionHistoryDialog from '@/components/shared/VersionHistoryDialog'
 import DecisionDialog from '@/components/clients/workspace/DecisionDialog'
-import navigationIcon, { AddIcon, DownloadIcon, EditIcon, HistoryIcon } from '@/configs/icons.config'
+import navigationIcon, { AddIcon, DownloadIcon, EditIcon, HistoryIcon, NextIcon } from '@/configs/icons.config'
 import { useSWRClientFiles } from '@/services/clientFiles'
 import { apiRestoreDecisionRevision, useSWRDecisionRevisions, useSWRDecisions } from '@/services/decisions'
 import { composeDecisionLogMarkdown } from '@/utils/decisionLog'
@@ -26,6 +26,9 @@ const { THead, TBody, Tr, Th, Td } = Table
 interface ClientDecisionsTabProps {
     client: { id: string; name: string }
 }
+
+/** A source longer than this may be cut off in its column: it shows in full under the details */
+const CLAMPED_SOURCE = 80
 
 /** Downloads text as a file (the decision log export) */
 function downloadText(fileName: string, text: string) {
@@ -43,11 +46,14 @@ function downloadText(fileName: string, text: string) {
  * superseded, never deleted.
  */
 export default function ClientDecisionsTab({ client }: ClientDecisionsTabProps) {
+    const id = useId()
     const { can } = useSession()
     const canManage = can('clients.manage')
     const decisions = useSWRDecisions(client.id)
     const files = useSWRClientFiles(client.id)
     const [editing, setEditing] = useState<ClientDecision | 'new' | null>(null)
+    /** The decisions whose details are unfolded */
+    const [open, setOpen] = useState<string[]>([])
     const [history, setHistory] = useState<ClientDecision | null>(null)
     const revisions = useSWRDecisionRevisions(client.id, history?.id ?? null)
     const builds = files.data?.builds ?? []
@@ -63,6 +69,11 @@ export default function ClientDecisionsTab({ client }: ClientDecisionsTabProps) 
     }
     if (!decisions.data) return <Loading loading message="Loading the decision log…" />
     const list = decisions.data
+
+    const toggle = (decisionId: string) =>
+        setOpen((current) =>
+            current.includes(decisionId) ? current.filter((o) => o !== decisionId) : [...current, decisionId],
+        )
 
     const exportLog = () =>
         downloadText(
@@ -85,9 +96,10 @@ export default function ClientDecisionsTab({ client }: ClientDecisionsTabProps) 
             <Card
                 bodyClass="p-0"
                 header={{
+                    className: 'gap-3 max-sm:flex-col max-sm:items-start',
                     content: (
                         <div>
-                            <span>Decision log</span>
+                            <h4>Decision log</h4>
                             <p className="mt-0.5 text-sm font-normal text-gray-500 dark:text-gray-400">
                                 What was decided, by whom, when and where. Every change is kept as a version you can
                                 restore. Use placeholders, not personal email addresses, for the client’s people.
@@ -114,15 +126,13 @@ export default function ClientDecisionsTab({ client }: ClientDecisionsTabProps) 
                         action={addButton}
                     />
                 ) : (
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto rounded-b-2xl">
                         <Table hoverable>
                             <THead>
                                 <Tr>
-                                    <Th>ID</Th>
                                     <Th>Decision</Th>
                                     <Th>Status</Th>
-                                    <Th>Who</Th>
-                                    <Th>Date</Th>
+                                    <Th>Decided</Th>
                                     <Th>Source</Th>
                                     <Th>Version</Th>
                                     <Th>
@@ -133,61 +143,119 @@ export default function ClientDecisionsTab({ client }: ClientDecisionsTabProps) 
                             <TBody>
                                 {list.map((d) => {
                                     const inactive = d.status === 'withdrawn' || d.status === 'superseded'
+                                    const unfolded = open.includes(d.id)
+                                    const detailsId = `${id}-${d.id}`
                                     return (
-                                        <Tr key={d.id} className={classNames(inactive && 'opacity-60')}>
-                                            <Td className="whitespace-nowrap font-semibold">{d.code}</Td>
-                                            <Td className="min-w-72">
-                                                <span className={classNames(inactive && 'line-through')}>
-                                                    {d.title}
-                                                </span>
-                                                {d.buildTag && (
-                                                    <span className="ml-2 text-xs text-gray-500">
-                                                        Build {d.buildTag}
-                                                    </span>
-                                                )}
-                                                {d.details && (
-                                                    <details className="mt-1">
-                                                        <summary className="cursor-pointer text-xs text-primary">
-                                                            Details
-                                                        </summary>
-                                                        <div className="mt-2 text-sm">
-                                                            <MarkdownContent>{d.details}</MarkdownContent>
+                                        <Fragment key={d.id}>
+                                            <Tr className="align-top">
+                                                <Td className="min-w-80">
+                                                    <div className="flex gap-4">
+                                                        <span className="w-12 shrink-0 text-sm leading-6 text-gray-500 dark:text-gray-400">
+                                                            {d.code}
+                                                        </span>
+                                                        <div className="min-w-0">
+                                                            <p
+                                                                className={classNames(
+                                                                    'max-w-3xl font-medium text-gray-900 dark:text-gray-100',
+                                                                    inactive &&
+                                                                        'text-gray-500 line-through dark:text-gray-400',
+                                                                )}
+                                                            >
+                                                                {d.title}
+                                                            </p>
+                                                            {(d.buildTag || d.details) && (
+                                                                <p className="mt-1 flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                                                                    {d.buildTag && <span>Build {d.buildTag}</span>}
+                                                                    {d.details && (
+                                                                        <button
+                                                                            type="button"
+                                                                            aria-expanded={unfolded}
+                                                                            aria-controls={detailsId}
+                                                                            aria-label={`Details of ${d.code}`}
+                                                                            onClick={() => toggle(d.id)}
+                                                                            className="inline-flex items-center gap-0.5 rounded font-medium text-primary hover:underline"
+                                                                        >
+                                                                            <NextIcon
+                                                                                aria-hidden
+                                                                                className={classNames(
+                                                                                    'text-sm motion-safe:transition-transform',
+                                                                                    unfolded && 'rotate-90',
+                                                                                )}
+                                                                            />
+                                                                            Details
+                                                                        </button>
+                                                                    )}
+                                                                </p>
+                                                            )}
                                                         </div>
-                                                    </details>
-                                                )}
-                                            </Td>
-                                            <Td>
-                                                <Tag className={decisionStatusTagClass[d.status]}>
-                                                    {decisionStatusLabel[d.status]}
-                                                </Tag>
-                                            </Td>
-                                            <Td>{d.decidedBy || '—'}</Td>
-                                            <Td className="whitespace-nowrap">{formatDate(d.decidedOn)}</Td>
-                                            <Td>{d.source || '—'}</Td>
-                                            <Td className="whitespace-nowrap">v{d.version}</Td>
-                                            <Td>
-                                                <span className="flex justify-end gap-1">
-                                                    <Button
-                                                        size="xs"
-                                                        variant="plain"
-                                                        icon={<HistoryIcon />}
-                                                        aria-label={`History of ${d.code}`}
-                                                        title="History"
-                                                        onClick={() => setHistory(d)}
-                                                    />
-                                                    {canManage && (
+                                                    </div>
+                                                </Td>
+                                                <Td>
+                                                    <Tag className={decisionStatusTagClass[d.status]}>
+                                                        {decisionStatusLabel[d.status]}
+                                                    </Tag>
+                                                </Td>
+                                                <Td className="text-sm">
+                                                    <p className="whitespace-nowrap text-gray-700 tabular-nums dark:text-gray-200">
+                                                        {formatDate(d.decidedOn)}
+                                                    </p>
+                                                    {d.decidedBy && (
+                                                        <p className="text-gray-500 dark:text-gray-400">
+                                                            {d.decidedBy}
+                                                        </p>
+                                                    )}
+                                                </Td>
+                                                <Td className="text-sm">
+                                                    <p
+                                                        className="line-clamp-2 max-w-xs min-w-48 text-gray-500 dark:text-gray-400"
+                                                        title={d.source || undefined}
+                                                    >
+                                                        {d.source || '—'}
+                                                    </p>
+                                                </Td>
+                                                <Td className="text-sm whitespace-nowrap text-gray-500 tabular-nums dark:text-gray-400">
+                                                    v{d.version}
+                                                </Td>
+                                                <Td className="py-3">
+                                                    <span className="flex justify-end gap-1">
                                                         <Button
                                                             size="xs"
                                                             variant="plain"
-                                                            icon={<EditIcon />}
-                                                            aria-label={`Edit ${d.code}`}
-                                                            title="Edit"
-                                                            onClick={() => setEditing(d)}
+                                                            icon={<HistoryIcon />}
+                                                            aria-label={`History of ${d.code}`}
+                                                            title="History"
+                                                            onClick={() => setHistory(d)}
                                                         />
-                                                    )}
-                                                </span>
-                                            </Td>
-                                        </Tr>
+                                                        {canManage && (
+                                                            <Button
+                                                                size="xs"
+                                                                variant="plain"
+                                                                icon={<EditIcon />}
+                                                                aria-label={`Edit ${d.code}`}
+                                                                title="Edit"
+                                                                onClick={() => setEditing(d)}
+                                                            />
+                                                        )}
+                                                    </span>
+                                                </Td>
+                                            </Tr>
+                                            {unfolded && (
+                                                <Tr id={detailsId} className="bg-gray-50 dark:bg-gray-900">
+                                                    <Td colSpan={6}>
+                                                        <div className="max-w-[75vw] rounded-xl border border-gray-200 bg-white px-5 py-4 sm:ml-16 sm:max-w-4xl dark:border-gray-700 dark:bg-gray-800">
+                                                            <MarkdownContent className="prose-sm" lineBreaks>
+                                                                {d.details}
+                                                            </MarkdownContent>
+                                                            {d.source.length > CLAMPED_SOURCE && (
+                                                                <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                                                                    Source: {d.source}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </Td>
+                                                </Tr>
+                                            )}
+                                        </Fragment>
                                     )
                                 })}
                             </TBody>
@@ -229,7 +297,7 @@ export default function ClientDecisionsTab({ client }: ClientDecisionsTabProps) 
                                 <dt className="text-gray-500 dark:text-gray-400">Source</dt>
                                 <dd>{r.source || '—'}</dd>
                             </dl>
-                            {r.details && <MarkdownContent>{r.details}</MarkdownContent>}
+                            {r.details && <MarkdownContent lineBreaks>{r.details}</MarkdownContent>}
                         </div>
                     )}
                     onRestore={

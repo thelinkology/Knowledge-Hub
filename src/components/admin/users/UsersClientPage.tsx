@@ -205,7 +205,7 @@ export default function UsersClientPage() {
                                         {records.map((account) => {
                                             const isMe = account.id === me?.id
                                             const roleSelect = (
-                                                <div className="w-40">
+                                                <div className="w-48">
                                                     <Select
                                                         size="sm"
                                                         aria-label={`Role for ${account.displayName}`}

@@ -1,6 +1,7 @@
 import '@/assets/styles/app.css'
 import { Inter } from 'next/font/google'
 import type { Metadata, Viewport } from 'next'
+import EmotionRegistry from '@/components/template/Theme/EmotionRegistry'
 import ThemeProvider from '@/components/template/Theme/ThemeProvider'
 import SWRAppConfig from '@/components/swr/SWRAppConfig'
 import { getTheme } from '@/server/actions/theme'
@@ -41,9 +42,11 @@ export default async function RootLayout({ children }: ProviderProps) {
             suppressHydrationWarning
         >
             <body>
-                <ThemeProvider theme={theme}>
-                    <SWRAppConfig>{children}</SWRAppConfig>
-                </ThemeProvider>
+                <EmotionRegistry>
+                    <ThemeProvider theme={theme}>
+                        <SWRAppConfig>{children}</SWRAppConfig>
+                    </ThemeProvider>
+                </EmotionRegistry>
             </body>
         </html>
     )

@@ -8,7 +8,7 @@ import Tag from '@/components/ui/Tag'
 import UserAvatar from '@/components/shared/UserAvatar'
 import navigationIcon, { RolesIcon, SignOutIcon, ViewIcon } from '@/configs/icons.config'
 import { adminIntegrationsPath, profilePath, rolesPath, signOutUrl } from '@/configs/app.config'
-import { roleLabel, roleTagClass } from '@/@types/auth/Roles'
+import { isAdminRole, roleLabel, roleTagClass } from '@/@types/auth/Roles'
 import useSession from '@/utils/hooks/useSession'
 
 /** The signed-in user in the header: who they are, their role, profile, "View as" (administrators) and sign out. */
@@ -17,7 +17,7 @@ export default function UserDropdown() {
     const [viewAsOpen, setViewAsOpen] = useState(false)
     if (!user) return null
     // Administrators (also while already viewing as someone)
-    const canViewAs = user.role === 'admin' || !!user.viewingAs
+    const canViewAs = isAdminRole(user.role) || !!user.viewingAs
 
     return (
         <>

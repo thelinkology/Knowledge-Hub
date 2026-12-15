@@ -26,6 +26,8 @@ const WORK_READ = 500
 interface WorkRow {
     id: string
     number: number
+    /** A subtask's main task's number (tasks only) */
+    parent_number?: number | null
     title: string
     due_on: string | null
     client_id: string
@@ -34,8 +36,10 @@ interface WorkRow {
 }
 
 const WORK_COLUMNS = 'id, number, title, status, due_on, client_id, client:clients(name)'
-const MINE = (table: string) => `${WORK_COLUMNS}, ${table}!inner(user_id)`
-const WITH_ASSIGNEES = (table: string) => `${WORK_COLUMNS}, assignees:${table}(profile:profiles(display_name))`
+const TASK_COLUMNS = `${WORK_COLUMNS}, parent_number`
+const MINE = (columns: string, table: string) => `${columns}, ${table}!inner(user_id)`
+const WITH_ASSIGNEES = (columns: string, table: string) =>
+    `${columns}, assignees:${table}(profile:profiles(display_name))`
 
 /**
  * Tasks (not done) and issues (not resolved or closed), earliest due first: assigned to `userId`, or, with null,
@@ -46,18 +50,28 @@ export async function getWork(today: string, userId: string | null): Promise<Hom
     const tasks = () => {
         const q = db
             .from('client_tasks')
-            .select(userId ? MINE('client_task_assignees') : WITH_ASSIGNEES('client_task_assignees'), {
-                count: 'exact',
-            })
+            .select(
+                userId
+                    ? MINE(TASK_COLUMNS, 'client_task_assignees')
+                    : WITH_ASSIGNEES(TASK_COLUMNS, 'client_task_assignees'),
+                {
+                    count: 'exact',
+                },
+            )
             .neq('status', 'done')
         return userId ? q.eq('client_task_assignees.user_id', userId) : q
     }
     const issues = () => {
         const q = db
             .from('client_issues')
-            .select(userId ? MINE('client_issue_assignees') : WITH_ASSIGNEES('client_issue_assignees'), {
-                count: 'exact',
-            })
+            .select(
+                userId
+                    ? MINE(WORK_COLUMNS, 'client_issue_assignees')
+                    : WITH_ASSIGNEES(WORK_COLUMNS, 'client_issue_assignees'),
+                {
+                    count: 'exact',
+                },
+            )
             .in('status', [...OPEN_ISSUE_STATUSES])
         return userId ? q.eq('client_issue_assignees.user_id', userId) : q
     }
@@ -71,7 +85,7 @@ export async function getWork(today: string, userId: string | null): Promise<Hom
     const item = (kind: HomeWorkItem['kind'], row: WorkRow, statusLabel: string): HomeWorkItem => ({
         kind,
         id: row.id,
-        code: kind === 'task' ? taskCode(row.number) : issueCode(row.number),
+        code: kind === 'task' ? taskCode(row.number, row.parent_number) : issueCode(row.number),
         title: row.title,
         clientId: row.client_id,
         clientName: row.client?.name ?? '',
@@ -128,7 +142,7 @@ export async function getComingUp(today: string): Promise<HomeAgendaItem[]> {
             .limit(1000),
         db
             .from('client_tasks')
-            .select('id, number, title, due_on, client_id, client:clients(name)')
+            .select('id, number, parent_number, title, due_on, client_id, client:clients(name)')
             .gte('due_on', today)
             .lte('due_on', end)
             .neq('status', 'done')
@@ -144,7 +158,7 @@ export async function getComingUp(today: string): Promise<HomeAgendaItem[]> {
     const dueOf = (kind: AgendaDue['kind'], row: WorkRow): AgendaDue => ({
         kind,
         id: row.id,
-        code: kind === 'task' ? taskCode(row.number) : issueCode(row.number),
+        code: kind === 'task' ? taskCode(row.number, row.parent_number) : issueCode(row.number),
         title: row.title,
         clientId: row.client_id,
         clientName: row.client?.name ?? '',

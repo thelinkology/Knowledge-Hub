@@ -5,7 +5,7 @@ import ConfirmDialog from '@/components/shared/ConfirmDialog'
 import { toastError, toastSuccess } from '@/components/ui/toast/toast'
 import { apiSetUserRole } from '@/services/users'
 import { useUsersStore } from '@/stores/AdminStores'
-import { roleDescription, roleLabel, type Role } from '@/@types/auth/Roles'
+import { isAdminRole, roleDescription, roleLabel, roleWithArticle, type Role } from '@/@types/auth/Roles'
 import type { UserAccount } from '@/@types/users/UserAccount'
 
 interface ChangeRoleDialogProps {
@@ -24,9 +24,7 @@ export default function ChangeRoleDialog({ user, role, onClose }: ChangeRoleDial
         setSaving(true)
         try {
             await apiSetUserRole(user.id, { role })
-            toastSuccess(
-                `${user.displayName} is now ${role === 'admin' ? 'an' : 'a'} ${roleLabel[role].toLowerCase()}.`,
-            )
+            toastSuccess(`${user.displayName} is now ${roleWithArticle(role)}.`)
             await refresh()
             onClose()
         } catch (error) {
@@ -40,8 +38,8 @@ export default function ChangeRoleDialog({ user, role, onClose }: ChangeRoleDial
         <ConfirmDialog
             isOpen
             onClose={onClose}
-            type={role === 'admin' ? 'danger' : 'warning'}
-            title={`Make ${user.displayName} ${role === 'admin' ? 'an' : 'a'} ${roleLabel[role].toLowerCase()}?`}
+            type={isAdminRole(role) ? 'danger' : 'warning'}
+            title={`Make ${user.displayName} ${roleWithArticle(role)}?`}
             confirmText={`Change to ${roleLabel[role]}`}
             onConfirm={onConfirm}
             loading={saving}

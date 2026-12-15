@@ -170,7 +170,7 @@ export default function ClientOverview({
                                 description="Changes to tasks, issues, files, decisions and the calendar appear here."
                             />
                         ) : (
-                            <ActivityTimeline entries={entries.slice(0, RECENT_ACTIVITY)} audience="team" stacked />
+                            <ActivityTimeline entries={entries.slice(0, RECENT_ACTIVITY)} audience="team" byDay />
                         )}
                     </Card>
                 </aside>

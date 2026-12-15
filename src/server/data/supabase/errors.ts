@@ -59,6 +59,42 @@ const KNOWN_ERRORS: Record<string, () => AppError> = {
         ),
     CLIENT_NOT_FOUND: () => new NotFoundError('That client doesn’t exist.', 'CLIENT_NOT_FOUND'),
     TASK_NOT_FOUND: () => new NotFoundError('That task doesn’t exist any more. Reload the board.', 'TASK_NOT_FOUND'),
+    SUBTASK_PARENT_MISSING: () =>
+        new NotFoundError(
+            'The task this belongs under doesn’t exist any more. Reload the board.',
+            'SUBTASK_PARENT_MISSING',
+        ),
+    SUBTASK_TOO_DEEP: () =>
+        new DataError('A subtask can’t have subtasks of its own. Add it under the main task.', 'SUBTASK_TOO_DEEP'),
+    // Time tracking (migration 20261215000200)
+    TIME_ON_SUBTASK: () =>
+        new DataError('Hours go on main tasks. Pick the main task this subtask belongs to.', 'TIME_ON_SUBTASK'),
+    TIME_DAY_FULL: () =>
+        new DataError('That would put more than 24 hours on one day. Check the hours and the date.', 'TIME_DAY_FULL'),
+    TIMER_NOT_RUNNING: () =>
+        new ConflictError('Your timer isn’t running any more. Reload the page.', 'TIMER_NOT_RUNNING'),
+    TIMER_TOO_LONG: () =>
+        new ConflictError(
+            'This timer has been running for more than 24 hours. Discard it and add the time you worked by hand.',
+            'TIMER_TOO_LONG',
+        ),
+    // Timesheet approvals (migration 20261215000500)
+    TIME_WEEK_PENDING: () =>
+        new ConflictError(
+            'That week’s timesheet is waiting for approval, so its hours can’t change. Withdraw it first, or ask an approver to send it back.',
+            'TIME_WEEK_PENDING',
+        ),
+    TIME_WEEK_APPROVED: () =>
+        new ConflictError(
+            'That week’s timesheet is approved, so its hours can’t change. Ask an approver to send it back first.',
+            'TIME_WEEK_APPROVED',
+        ),
+    TIMESHEET_SUBMITTED: () =>
+        new ConflictError(
+            'That week is already submitted. Reload the page to see where it stands.',
+            'TIMESHEET_SUBMITTED',
+        ),
+    TIMESHEET_EMPTY: () => new DataError('That week has no hours yet. Add some, then submit it.', 'TIMESHEET_EMPTY'),
     // Issue log (public.save_client_issue)
     ISSUE_NOT_FOUND: () =>
         new NotFoundError('That issue doesn’t exist any more. Reload the issue log.', 'ISSUE_NOT_FOUND'),

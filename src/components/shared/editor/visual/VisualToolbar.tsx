@@ -128,7 +128,7 @@ export default function VisualToolbar({ editor, onImage, onVideo }: VisualToolba
         <div
             role="toolbar"
             aria-label="Formatting"
-            className="sticky top-16 z-10 flex flex-wrap items-center gap-0.5 rounded-t-xl border border-b-0 border-gray-200 bg-gray-50 px-2 py-1 dark:border-gray-700 dark:bg-gray-900"
+            className="sticky top-16 z-10 [.dialog-content_&]:top-0 flex flex-wrap items-center gap-0.5 rounded-t-xl border border-b-0 border-gray-200 bg-gray-50 px-2 py-1 dark:border-gray-700 dark:bg-gray-900"
         >
             <Dropdown
                 placement="bottom-start"
@@ -305,6 +305,8 @@ function LinkDialog({
             <form
                 onSubmit={(e) => {
                     e.preventDefault()
+                    // React passes it on to the form the editor is in, which would save that form
+                    e.stopPropagation()
                     if (!valid) return
                     onSave(href.trim())
                     close()
@@ -332,7 +334,7 @@ function LinkDialog({
                     Select some words first to turn them into the link. Links open in a new tab for students.
                 </p>
                 <div className="flex justify-end gap-2">
-                    <Button type="button" onClick={close}>
+                    <Button type="button" variant="plain" onClick={close}>
                         Cancel
                     </Button>
                     <Button type="submit" variant="solid" disabled={!valid}>

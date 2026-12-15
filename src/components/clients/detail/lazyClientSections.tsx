@@ -14,6 +14,7 @@ import type { ClientTab } from '@/configs/app.config'
 const loaders = {
     tasks: () => import('@/components/clients/tabs/ClientTasksTab'),
     issues: () => import('@/components/clients/tabs/ClientIssuesTab'),
+    time: () => import('@/components/clients/tabs/ClientTimeTab'),
     calendar: () => import('@/components/clients/tabs/ClientCalendarTab'),
     activity: () => import('@/components/clients/tabs/ClientActivityTab'),
     instructions: () => import('@/components/clients/tabs/ClientInstructionsTab'),
@@ -32,6 +33,7 @@ const loading = () => <Loading loading message="Opening…" />
 
 export const ClientTasksTab = dynamic(loaders.tasks, { loading })
 export const ClientIssuesTab = dynamic(loaders.issues, { loading })
+export const ClientTimeTab = dynamic(loaders.time, { loading })
 export const ClientCalendarTab = dynamic(loaders.calendar, { loading })
 export const ClientActivityTab = dynamic(loaders.activity, { loading })
 export const ClientInstructionsTab = dynamic(loaders.instructions, { loading })

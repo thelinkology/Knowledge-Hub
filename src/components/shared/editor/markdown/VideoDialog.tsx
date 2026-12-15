@@ -73,7 +73,9 @@ function VideoForm({ onClose, onInsert }: Omit<VideoDialogProps, 'isOpen'>) {
                 privacy-enhanced player.
             </p>
             <div className="flex justify-end gap-2">
-                <Button onClick={onClose}>Cancel</Button>
+                <Button variant="plain" onClick={onClose}>
+                    Cancel
+                </Button>
                 <Button
                     variant="solid"
                     disabled={!video}

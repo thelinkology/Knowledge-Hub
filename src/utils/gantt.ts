@@ -38,6 +38,110 @@ export function taskSpan({ startsOn, dueOn }: Dated): GanttSpan | null {
     return null
 }
 
+/** From the first start to the last end (null for no spans) */
+export function hullSpan(spans: readonly GanttSpan[]): GanttSpan | null {
+    if (!spans.length) return null
+    return {
+        start: spans.reduce((min, s) => (s.start < min ? s.start : min), spans[0].start),
+        end: spans.reduce((max, s) => (s.end > max ? s.end : max), spans[0].end),
+        milestone: false,
+    }
+}
+
+interface GanttTask extends Dated {
+    id: string
+    number: number
+    parentId: string | null
+    status: string
+}
+
+export interface GanttTaskRow<T> {
+    kind: 'task'
+    task: T
+    /** null = not scheduled */
+    span: GanttSpan | null
+    /** The span is its subtasks' (the main task has no dates itself): shown as a summary, not draggable */
+    summary: boolean
+    /** A main task's subtasks on the chart (0 for a subtask) */
+    subtasks: number
+    /** Its subtasks are folded away */
+    collapsed: boolean
+}
+
+export interface GanttSectionRow {
+    kind: 'section'
+    label: string
+    count: number
+}
+
+export type GanttRow<T> = GanttTaskRow<T> | GanttSectionRow
+
+/**
+ * The chart's rows, top to bottom: scheduled main tasks by start, each followed by its subtasks (unless it is in
+ * `collapsed`), then "Not scheduled". A main task without dates takes its subtasks' span as a summary. `spans` is
+ * every span on the chart, folded rows included, so folding one doesn't move the timeline.
+ */
+export function ganttRows<T extends GanttTask>(
+    tasks: readonly T[],
+    {
+        collapsed,
+        showDone,
+        unscheduledOpen,
+    }: { collapsed: ReadonlySet<string>; showDone: boolean; unscheduledOpen: boolean },
+): { rows: GanttRow<T>[]; spans: GanttSpan[] } {
+    const isOpen = (task: T) => showDone || task.status !== 'done'
+    const children = new Map<string, T[]>()
+    for (const task of tasks) {
+        if (task.parentId && isOpen(task)) children.set(task.parentId, [...(children.get(task.parentId) ?? []), task])
+    }
+    const row = (task: T): GanttTaskRow<T> => ({
+        kind: 'task',
+        task,
+        span: taskSpan(task),
+        summary: false,
+        subtasks: 0,
+        collapsed: false,
+    })
+    const byStart = (a: GanttTaskRow<T>, b: GanttTaskRow<T>) => {
+        // Unscheduled rows go last
+        if (!a.span || !b.span) return Number(!a.span) - Number(!b.span) || a.task.number - b.task.number
+        return (
+            a.span.start.localeCompare(b.span.start) ||
+            a.span.end.localeCompare(b.span.end) ||
+            a.task.number - b.task.number
+        )
+    }
+    const groups = tasks
+        // A done main task stays while one of its subtasks is still open: that work isn't finished
+        .filter((task) => !task.parentId && (isOpen(task) || children.has(task.id)))
+        .map((task) => {
+            const subtasks = (children.get(task.id) ?? []).map(row).sort(byStart)
+            const main = row(task)
+            const rolledUp = main.span ? null : hullSpan(subtasks.flatMap((s) => (s.span ? [s.span] : [])))
+            return {
+                main: {
+                    ...main,
+                    span: main.span ?? rolledUp,
+                    summary: !!rolledUp,
+                    subtasks: subtasks.length,
+                    collapsed: subtasks.length > 0 && collapsed.has(task.id),
+                },
+                subtasks,
+            }
+        })
+        .sort((a, b) => byStart(a.main, b.main))
+    const flat = (list: typeof groups) => list.flatMap((g) => [g.main, ...(g.main.collapsed ? [] : g.subtasks)])
+    const scheduled = groups.filter((g) => g.main.span)
+    const unscheduled = groups.filter((g) => !g.main.span)
+    const rows: GanttRow<T>[] = flat(scheduled)
+    if (unscheduled.length) {
+        rows.push({ kind: 'section', label: 'Not scheduled', count: unscheduled.length })
+        if (unscheduledOpen) rows.push(...flat(unscheduled))
+    }
+    const spans = groups.flatMap((g) => [g.main, ...g.subtasks]).flatMap((r) => (r.span ? [r.span] : []))
+    return { rows, spans }
+}
+
 /** The Monday of the day's week */
 export const mondayOf = (day: string) => addDays(day, -((dayjs(day).day() + 6) % 7))
 

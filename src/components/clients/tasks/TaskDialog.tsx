@@ -12,9 +12,11 @@ import { toastError, toastSuccess } from '@/components/ui/toast/toast'
 import ConfirmDialog from '@/components/shared/ConfirmDialog'
 import MarkdownBodyEditor from '@/components/shared/editor/MarkdownBodyEditor'
 import TaskComments from '@/components/clients/tasks/TaskComments'
-import { DeleteIcon } from '@/configs/icons.config'
+import TaskSubtasks from '@/components/clients/tasks/TaskSubtasks'
+import { DeleteIcon, SubArticleIcon } from '@/configs/icons.config'
 import { useSWRPeople } from '@/services/clients'
 import { apiDeleteTask, apiSaveTask } from '@/services/tasks'
+import { taskInput } from '@/utils/taskBoard'
 import {
     SaveTaskSchema,
     TASK_KINDS,
@@ -36,7 +38,13 @@ interface TaskDialogProps {
     /** null = a new task, added to the bottom of `newStatus` */
     task: ClientTask | null
     newStatus?: TaskStatus
+    /** The main task this is (or will be) a subtask of; null = a main task */
+    parent?: ClientTask | null
+    /** The main task's subtasks */
+    subtasks?: ClientTask[]
     canManage: boolean
+    /** Opens another task instead: one of the subtasks, or the main task */
+    onOpenTask: (task: ClientTask) => void
     onClose: () => void
     /** After a save, delete or comment: reload the board */
     onChanged: () => void
@@ -46,23 +54,25 @@ const STATUS_OPTIONS = TASK_STATUSES.map((s) => ({ value: s, label: taskStatusLa
 const KIND_OPTIONS = TASK_KINDS.map((k) => ({ value: k, label: taskKindLabel[k] }))
 const PRIORITY_OPTIONS = TASK_PRIORITIES.map((p) => ({ value: p, label: taskPriorityLabel[p] }))
 
-const toFormData = (task: ClientTask | null, status: TaskStatus): SaveTaskInput => ({
-    title: task?.title ?? '',
-    details: task?.details ?? '',
-    status: task?.status ?? status,
-    kind: task?.kind ?? 'task',
-    priority: task?.priority ?? 'normal',
-    startsOn: task?.startsOn ?? null,
-    dueOn: task?.dueOn ?? null,
-    buildId: task?.buildId ?? null,
-    assigneeIds: task?.assignees.map((a) => a.id) ?? [],
+/** A new subtask starts with its main task's build */
+const newTask = (status: TaskStatus, parent: ClientTask | null): SaveTaskInput => ({
+    title: '',
+    details: '',
+    status,
+    kind: 'task',
+    priority: 'normal',
+    startsOn: null,
+    dueOn: null,
+    buildId: parent?.buildId ?? null,
+    assigneeIds: [],
+    parentId: parent?.id ?? null,
 })
 
 /** One labelled row of the dialog: the label on the left, the field on the right (stacked on phones) */
 function Row({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) {
     return (
         <div className="grid items-center gap-x-4 gap-y-1 sm:grid-cols-[140px_1fr]">
-            <label htmlFor={htmlFor} className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            <label htmlFor={htmlFor} className="form-label">
                 {label}
             </label>
             <div className="min-w-0">{children}</div>
@@ -71,15 +81,18 @@ function Row({ label, htmlFor, children }: { label: string; htmlFor: string; chi
 }
 
 /**
- * A task card opened: its fields (assignees, labels, status, due date, build, description) and, once saved,
- * its comment thread. New tasks get a number when they're added.
+ * A task card opened: its fields (assignees, labels, status, due date, build, description) and, once saved, its
+ * subtasks (a main task's) and comment thread. New tasks get a number when they're added.
  */
 export default function TaskDialog({
     clientId,
     builds,
     task,
     newStatus = 'todo',
+    parent = null,
+    subtasks = [],
     canManage,
+    onOpenTask,
     onClose,
     onChanged,
 }: TaskDialogProps) {
@@ -88,9 +101,11 @@ export default function TaskDialog({
     const people = useSWRPeople(canManage)
     const [confirmDelete, setConfirmDelete] = useState(false)
     const [deleting, setDeleting] = useState(false)
+    /** The task to open once unsaved changes here are given up */
+    const [leavingFor, setLeavingFor] = useState<ClientTask | null>(null)
     const form = useForm<SaveTaskInput>({
         resolver: zodResolver(SaveTaskSchema),
-        defaultValues: toFormData(task, newStatus),
+        defaultValues: task ? taskInput(task) : newTask(newStatus, parent),
     })
     const {
         control,
@@ -134,13 +149,32 @@ export default function TaskDialog({
     }
 
     const busy = isSubmitting || deleting
+    const what = parent ? 'subtask' : 'task'
+    const openTask = (next: ClientTask) => (isDirty ? setLeavingFor(next) : onOpenTask(next))
 
     return (
         <Dialog isOpen onClose={onClose} onRequestClose={busy ? undefined : onClose} closable={!busy} width={820}>
             <FormProvider {...form}>
                 <Form id={formId} onSubmit={form.handleSubmit(onValid)} noValidate>
                     <div className="mb-5 pr-8">
-                        {task && <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">{task.code}</p>}
+                        {(task || parent) && (
+                            <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                {task?.code ?? 'New subtask'}
+                                {parent && (
+                                    <>
+                                        <SubArticleIcon aria-hidden className="shrink-0 -scale-x-100" />
+                                        <span className="shrink-0">Subtask of</span>
+                                        <button
+                                            type="button"
+                                            className="truncate text-primary hover:underline"
+                                            onClick={() => openTask(parent)}
+                                        >
+                                            {parent.code} {parent.title}
+                                        </button>
+                                    </>
+                                )}
+                            </p>
+                        )}
                         <FormItem
                             label="Title"
                             htmlFor={`${id}-title`}
@@ -158,7 +192,8 @@ export default function TaskDialog({
                                         maxLength={200}
                                         disabled={!canManage}
                                         placeholder="What needs doing?"
-                                        className="border-transparent px-0 text-xl font-bold shadow-none focus:border-primary focus:px-3"
+                                        // Reads as the dialog's heading until it is pointed at or edited
+                                        className="-mx-3 w-[calc(100%+1.5rem)] border-transparent bg-transparent text-xl font-semibold hover:bg-gray-100 dark:border-transparent dark:bg-transparent dark:hover:bg-gray-700"
                                         {...field}
                                     />
                                 )}
@@ -298,12 +333,25 @@ export default function TaskDialog({
                 </Form>
             </FormProvider>
 
-            <div className="mt-2">
+            {task && !parent && (
+                <TaskSubtasks
+                    clientId={clientId}
+                    task={task}
+                    subtasks={subtasks}
+                    canManage={canManage}
+                    onOpen={openTask}
+                    onChanged={onChanged}
+                />
+            )}
+
+            <div className={task && !parent ? 'mt-6' : 'mt-2'}>
                 {task ? (
                     <TaskComments clientId={clientId} taskId={task.id} canComment={canManage} onChanged={onChanged} />
                 ) : (
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                        Add the task first, then open it again to comment.
+                        {parent
+                            ? 'Add the subtask first, then open it again to comment.'
+                            : 'Add the task first, then open it again to add subtasks and comment.'}
                     </p>
                 )}
             </div>
@@ -318,10 +366,10 @@ export default function TaskDialog({
                         disabled={busy}
                         onClick={() => setConfirmDelete(true)}
                     >
-                        Delete task
+                        Delete {what}
                     </Button>
                 )}
-                <Button type="button" onClick={onClose} disabled={busy}>
+                <Button type="button" variant="plain" onClick={onClose} disabled={busy}>
                     {canManage ? 'Cancel' : 'Close'}
                 </Button>
                 {canManage && (
@@ -332,7 +380,7 @@ export default function TaskDialog({
                         loading={isSubmitting}
                         disabled={deleting || (!!task && !isDirty)}
                     >
-                        {task ? 'Save changes' : 'Add task'}
+                        {task ? 'Save changes' : `Add ${what}`}
                     </Button>
                 )}
             </div>
@@ -346,7 +394,21 @@ export default function TaskDialog({
                 loading={deleting}
                 onConfirm={() => void remove()}
             >
-                The task and its comments are deleted for good. To keep a record instead, move it to Done.
+                {subtasks.length > 0
+                    ? `The task, its comments and its ${subtasks.length === 1 ? 'subtask' : `${subtasks.length} subtasks`} are deleted for good.`
+                    : `The ${what} and its comments are deleted for good.`}{' '}
+                To keep a record instead, move it to Done.
+            </ConfirmDialog>
+            <ConfirmDialog
+                isOpen={!!leavingFor}
+                onClose={() => setLeavingFor(null)}
+                type="warning"
+                title="Leave without saving?"
+                confirmText={`Open ${leavingFor?.code ?? 'it'}`}
+                cancelText="Keep editing"
+                onConfirm={() => leavingFor && onOpenTask(leavingFor)}
+            >
+                Your changes to this {what} haven’t been saved and will be lost.
             </ConfirmDialog>
         </Dialog>
     )

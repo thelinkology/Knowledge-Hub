@@ -38,6 +38,15 @@ describe('Markdown rendering', () => {
         expect(tip).not.toContain('[!TIP]')
     })
 
+    it('joins single line breaks, or shows them as typed when asked (code and lists untouched)', () => {
+        const markdown = 'First **line**\nSecond\\\nThird\n\n- a\n- b\n\n```\nx\ny\n```'
+        expect(render(markdown).match(/<br\/>/g)).toHaveLength(1)
+        const html = render(markdown, { lineBreaks: true })
+        expect(html).toMatch(/<strong>line<\/strong><br\/>\s*Second<br\/>\s*Third<\/p>/)
+        expect(html.match(/<br\/>/g)).toHaveLength(2)
+        expect(html).toContain('x\ny')
+    })
+
     it('never renders raw HTML or script links', () => {
         const html = render('<script>alert(1)</script>\n\n[x](javascript:alert(1))\n\n<img src=x onerror=alert(1)>')
         expect(html).not.toContain('<script')

@@ -16,7 +16,15 @@ import { AddIcon, BoardIcon, GanttIcon } from '@/configs/icons.config'
 import { useSWRClientFiles } from '@/services/clientFiles'
 import { apiMoveTask, apiSaveTask, useSWRClientTasks } from '@/services/tasks'
 import { getClientState } from '@/stores/AppStores'
-import { boardIndex, moveTask, taskAssignees, tasksAssignedTo } from '@/utils/taskBoard'
+import {
+    boardIndex,
+    moveTask,
+    subtaskProgress,
+    subtasksOf,
+    taskAssignees,
+    taskInput,
+    tasksAssignedTo,
+} from '@/utils/taskBoard'
 import { formatDate } from '@/utils/dates'
 import { tryGetErrorMessage } from '@/utils/errors'
 import useSession from '@/utils/hooks/useSession'
@@ -27,14 +35,19 @@ interface ClientTasksTabProps {
     clientId: string
 }
 
-type Opened = { task: ClientTask } | { newStatus: TaskStatus }
+/**
+ * The dialog's task (`backTo`: the main task whose dialog it was opened from, shown again when it closes), or a new
+ * one: in a column, or under a main task
+ */
+type Opened = { taskId: string; backTo?: string } | { newStatus: TaskStatus; parentId?: string }
 const TASK_VIEWS = ['board', 'gantt'] as const
 type TaskView = (typeof TASK_VIEWS)[number]
 
 /**
  * The client page's "Tasks" tab: the delivery team's work for this client, as a board (drag cards between
  * columns, or move them with a card's "…" menu) or a Gantt chart (drag bars to reschedule). The view and the
- * assignee filter (Everyone / Me / a person, for both views) live in the URL: `?tasks=gantt&who=me`.
+ * assignee filter (Everyone / Me / a person, for both views) live in the URL: `?tasks=gantt&who=me`. A main task's
+ * subtasks are added in its dialog (or from its card or Gantt row) and fold under it on the Gantt chart.
  */
 export default function ClientTasksTab({ clientId }: ClientTasksTabProps) {
     const { user, can } = useSession()
@@ -98,16 +111,7 @@ export default function ClientTasksTab({ clientId }: ClientTasksTabProps) {
             { revalidate: false },
         )
         try {
-            const saved = await apiSaveTask(clientId, task.id, {
-                title: task.title,
-                details: task.details,
-                status: task.status,
-                kind: task.kind,
-                priority: task.priority,
-                buildId: task.buildId,
-                assigneeIds: task.assignees.map((a) => a.id),
-                ...dates,
-            })
+            const saved = await apiSaveTask(clientId, task.id, taskInput(task, dates))
             await tasks.mutate((current) => current?.map((t) => (t.id === saved.id ? saved : t)), {
                 revalidate: false,
             })
@@ -125,6 +129,14 @@ export default function ClientTasksTab({ clientId }: ClientTasksTabProps) {
         }
     }
 
+    const all = tasks.data
+    const taskById = (id: string | null | undefined) => all.find((t) => t.id === id) ?? null
+    const openTask = (task: ClientTask) => setOpened({ taskId: task.id })
+    const addSubtask = (task: ClientTask) => setOpened({ newStatus: 'todo', parentId: task.id })
+    const openedTask = opened && 'taskId' in opened ? taskById(opened.taskId) : null
+    const openedParent = opened && taskById('taskId' in opened ? openedTask?.parentId : opened.parentId)
+    const showsDialog = !!opened && (!('taskId' in opened) || !!openedTask)
+
     return (
         <Card
             header={{
@@ -134,7 +146,7 @@ export default function ClientTasksTab({ clientId }: ClientTasksTabProps) {
                         <p className="mt-0.5 text-sm font-normal text-gray-500 dark:text-gray-400">
                             {view === 'board'
                                 ? 'The team’s work for this client. Drag a card to another column (or use its … menu), or open it to edit, assign and comment.'
-                                : 'When each task runs, from its start to its due date. Click a bar for its details.'}
+                                : 'When each task and its subtasks run, from start to due date. Click a bar for its details.'}
                         </p>
                     </div>
                 ),
@@ -186,9 +198,11 @@ export default function ClientTasksTab({ clientId }: ClientTasksTabProps) {
             {view === 'board' ? (
                 <TaskBoard
                     tasks={shown}
+                    progress={subtaskProgress(all)}
                     canManage={canManage}
-                    onOpen={(task) => setOpened({ task })}
+                    onOpen={openTask}
                     onAdd={(newStatus) => setOpened({ newStatus })}
+                    onAddSubtask={addSubtask}
                     onMove={(task, status, index, how) => void move(task, status, index, how)}
                 />
             ) : (
@@ -196,20 +210,29 @@ export default function ClientTasksTab({ clientId }: ClientTasksTabProps) {
                     tasks={shown}
                     today={today}
                     canManage={canManage}
-                    onOpen={(task) => setOpened({ task })}
+                    onOpen={openTask}
+                    onAddSubtask={addSubtask}
                     onReschedule={reschedule}
                 />
             )}
-            {opened && (
+            {showsDialog && (
                 <TaskDialog
                     // A different card is a fresh form
-                    key={'task' in opened ? opened.task.id : `new-${opened.newStatus}`}
+                    key={
+                        openedTask?.id ??
+                        `new-${'newStatus' in opened ? opened.newStatus : ''}-${openedParent?.id ?? ''}`
+                    }
                     clientId={clientId}
                     builds={files.data?.builds ?? []}
-                    task={'task' in opened ? opened.task : null}
+                    task={openedTask}
                     newStatus={'newStatus' in opened ? opened.newStatus : undefined}
+                    parent={openedParent}
+                    subtasks={openedTask ? subtasksOf(all, openedTask.id) : []}
                     canManage={canManage}
-                    onClose={() => setOpened(null)}
+                    onOpenTask={(task) =>
+                        setOpened({ taskId: task.id, backTo: task.parentId ? openedTask?.id : undefined })
+                    }
+                    onClose={() => setOpened('backTo' in opened && opened.backTo ? { taskId: opened.backTo } : null)}
                     onChanged={() => {
                         void tasks.mutate()
                         recountClient()

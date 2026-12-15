@@ -42,9 +42,10 @@ export default function ClientActivityTab({ clientId }: ClientActivityTabProps) 
     return (
         <Card
             header={{
+                className: 'gap-3 max-sm:flex-col max-sm:items-start',
                 content: (
                     <div>
-                        <span>Activity log</span>
+                        <h4>Activity log</h4>
                         <p className="mt-0.5 text-sm font-normal text-gray-500 dark:text-gray-400">
                             What the team and the client did, newest first. Issue activity is also shown to the client.
                         </p>
@@ -64,7 +65,13 @@ export default function ClientActivityTab({ clientId }: ClientActivityTabProps) 
                         </div>
                         <Button
                             size="sm"
-                            variant={filtering || areas.length ? 'solid' : 'default'}
+                            shape="circle"
+                            variant={filtering || areas.length ? 'solid' : 'plain'}
+                            className={
+                                filtering || areas.length
+                                    ? undefined
+                                    : 'bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600'
+                            }
                             icon={<FilterIcon />}
                             aria-expanded={filtering}
                             aria-controls={`${id}-areas`}

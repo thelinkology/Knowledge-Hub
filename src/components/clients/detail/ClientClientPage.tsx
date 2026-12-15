@@ -27,6 +27,7 @@ import {
     ClientKnowledgeTab,
     ClientLibraryTab,
     ClientTasksTab,
+    ClientTimeTab,
     preloadClientAction,
     preloadClientTab,
 } from './lazyClientSections'
@@ -285,6 +286,7 @@ function ClientView({ client }: { client: Client }) {
                     ))}
                 {tab === 'tasks' && <ClientTasksTab clientId={client.id} />}
                 {tab === 'issues' && <ClientIssuesTab clientId={client.id} />}
+                {tab === 'time' && <ClientTimeTab clientId={client.id} />}
                 {tab === 'calendar' && <ClientCalendarTab clientId={client.id} />}
                 {tab === 'activity' && <ClientActivityTab clientId={client.id} />}
                 {tab === 'instructions' && <ClientInstructionsTab client={client} />}

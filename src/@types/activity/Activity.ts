@@ -5,7 +5,7 @@ import { z } from 'zod'
  * Entries about the issue log are shared with the client; viewers read those only.
  */
 
-export const ACTIVITY_AREAS = ['task', 'issue', 'file', 'decision', 'event', 'build'] as const
+export const ACTIVITY_AREAS = ['task', 'issue', 'file', 'decision', 'event', 'build', 'hours'] as const
 export type ActivityArea = (typeof ACTIVITY_AREAS)[number]
 
 export const activityAreaLabel: Record<ActivityArea, string> = {
@@ -15,6 +15,7 @@ export const activityAreaLabel: Record<ActivityArea, string> = {
     decision: 'Decisions',
     event: 'Calendar',
     build: 'Builds',
+    hours: 'Hours',
 }
 
 /**

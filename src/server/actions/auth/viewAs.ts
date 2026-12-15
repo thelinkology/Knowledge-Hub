@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { unwrap } from '@/server/data/supabase/errors'
 import { recordAudit } from '@/server/actions/audit'
 import { DataError, ForbiddenError } from '@/@types/errors'
+import { isAdminRole } from '@/@types/auth/Roles'
 import { VIEW_AS_COOKIE, VIEW_AS_HOURS, type ViewAsInput } from '@/@types/auth/ViewAs'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 
@@ -14,7 +15,7 @@ import type { SessionUser } from '@/@types/auth/SessionUser'
 
 /** Only an administrator (who may already be viewing as someone) starts or changes a view */
 function assertAdministrator(user: SessionUser) {
-    if (user.role !== 'admin' && !user.viewingAs) {
+    if (!isAdminRole(user.role) && !user.viewingAs) {
         throw new ForbiddenError('Only administrators can view the hub as someone else.', 'NOT_ADMIN')
     }
 }

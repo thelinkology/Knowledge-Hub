@@ -103,13 +103,14 @@ const countWork = async (table: 'intakes' | 'brds', clientId: string) =>
     (await supabaseAdmin().from(table).select('id', { count: 'exact', head: true }).eq('client_id', clientId)).count ??
     0
 
+/** Open main tasks (what the board shows), or, with `overdueBefore`, everything late, subtasks included */
 const countTasks = async (clientId: string, overdueBefore?: string) => {
     let query = supabaseAdmin()
         .from('client_tasks')
         .select('id', { count: 'exact', head: true })
         .eq('client_id', clientId)
         .neq('status', 'done')
-    if (overdueBefore) query = query.lt('due_on', overdueBefore)
+    query = overdueBefore ? query.lt('due_on', overdueBefore) : query.is('parent_id', null)
     return (await query).count ?? 0
 }
 

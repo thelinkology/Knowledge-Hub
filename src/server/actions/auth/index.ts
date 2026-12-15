@@ -12,7 +12,7 @@ import {
     TooManyRequestsError,
     UnauthorizedError,
 } from '@/@types/errors'
-import { hasPermission, rolePermissions, type Permission } from '@/@types/auth/Roles'
+import { hasPermission, isAdminRole, rolePermissions, type Permission } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 import { VIEW_AS_COOKIE, ViewAsSchema, type ViewingAs } from '@/@types/auth/ViewAs'
 import { authMessages, type AuthErrorCode } from '@/configs/authMessages.config'
@@ -38,7 +38,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     if (!profile) return null
 
     // An administrator viewing the hub as another role: that role and those clients, read-only
-    const viewingAs = profile.role === 'admin' ? await readViewAs(supabase) : null
+    const viewingAs = isAdminRole(profile.role) ? await readViewAs(supabase) : null
     const role = viewingAs?.role ?? profile.role
 
     // Viewers read shared knowledge plus their own clients'; other roles read every client

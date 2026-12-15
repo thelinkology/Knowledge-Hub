@@ -11,6 +11,12 @@ export const getJsonResponse = <T>(data: T, init?: { status?: number }) =>
 
 export const getEmptyResponse = () => new NextResponse(null, { status: 204, headers: NO_STORE })
 
+/** A file to save (its name in plain ASCII) */
+export const getFileResponse = ({ name, type, body }: { name: string; type: string; body: string | Uint8Array }) =>
+    new NextResponse(body as BodyInit, {
+        headers: { ...NO_STORE, 'Content-Type': type, 'Content-Disposition': `attachment; filename="${name}"` },
+    })
+
 /** Every thrown error becomes `{ error, code, ...extra }` with the right status; unknown errors are logged, not leaked. */
 export function getApiErrorResponse(error: unknown, path?: string) {
     if (error instanceof AppError) {

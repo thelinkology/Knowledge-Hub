@@ -17,13 +17,15 @@ import Switcher from '@/components/ui/Switcher'
 import AvatarStack from '@/components/shared/AvatarStack'
 import EmptyState from '@/components/shared/EmptyState'
 import GanttTaskCard from './GanttTaskCard'
-import { CheckIcon, ExpandIcon, FitViewIcon, GanttIcon, WarningIcon } from '@/configs/icons.config'
+import { AddIcon, CheckIcon, ExpandIcon, FitViewIcon, GanttIcon, WarningIcon } from '@/configs/icons.config'
 import { addDays, daysBetween } from '@/utils/calendar'
 import {
     datesAfterDrag,
     dragSpan,
     GANTT_DAY_WIDTH,
     ganttRange,
+    ganttRows,
+    hullSpan,
     monthCells,
     scheduleProgress,
     spanDays,
@@ -44,6 +46,7 @@ interface TaskGanttProps {
     today: string
     canManage: boolean
     onOpen: (task: ClientTask) => void
+    onAddSubtask: (task: ClientTask) => void
     /** New dates from a drag (or a click on an unscheduled row); throws to put the bar back */
     onReschedule: (task: ClientTask, dates: { startsOn: string | null; dueOn: string | null }) => Promise<void>
 }
@@ -66,20 +69,20 @@ interface Drag {
     moved: boolean
 }
 
-type Row =
-    { kind: 'task'; task: ClientTask; span: GanttSpan | null } | { kind: 'section'; label: string; count: number }
-
 /**
  * The task board as a Gantt chart: the tasks on the left (status, name, start, due), their bars on a timeline on
- * the right, with months and ISO weeks along the top and a line for today. Clicking a bar shows the task's
+ * the right, with months and ISO weeks along the top and a line for today. A main task's subtasks sit under it and
+ * fold away; one without dates of its own shows a thin summary of theirs. Clicking a bar shows the task's
  * details; the team drags a bar to move it, or its ends to change the dates, and clicks an unscheduled task's
  * row to schedule it there.
  */
-export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedule }: TaskGanttProps) {
+export default function TaskGantt({ tasks, today, canManage, onOpen, onAddSubtask, onReschedule }: TaskGanttProps) {
     const scroller = useRef<HTMLDivElement | null>(null)
     const [zoom, setZoom] = useState<GanttZoom>('week')
     const [showDone, setShowDone] = useState(true)
     const [unscheduledOpen, setUnscheduledOpen] = useState(true)
+    /** Main tasks whose subtasks are folded away */
+    const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
     const [selected, setSelected] = useState<{ taskId: string; anchor: DOMRect } | null>(null)
     const [drag, setDrag] = useState<Drag | null>(null)
     /** The row under the pointer, lit on both sides so a bar is easy to match to its task */
@@ -87,32 +90,20 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
     const dragRef = useRef<Drag | null>(null)
     const dayWidth = GANTT_DAY_WIDTH[zoom]
 
-    const visible = useMemo(() => tasks.filter((t) => showDone || t.status !== 'done'), [tasks, showDone])
-    const { rows, range } = useMemo(() => {
-        const placed = visible.map((task) => ({ task, span: taskSpan(task) }))
-        const scheduled = placed
-            .filter((p): p is { task: ClientTask; span: GanttSpan } => !!p.span)
-            .sort(
-                (a, b) =>
-                    a.span.start.localeCompare(b.span.start) ||
-                    a.span.end.localeCompare(b.span.end) ||
-                    a.task.number - b.task.number,
-            )
-        const unscheduled = placed.filter((p) => !p.span).sort((a, b) => a.task.number - b.task.number)
-        const list: Row[] = scheduled.map((p) => ({ kind: 'task', ...p }))
-        if (unscheduled.length) {
-            list.push({ kind: 'section', label: 'Not scheduled', count: unscheduled.length })
-            if (unscheduledOpen) list.push(...unscheduled.map((p) => ({ kind: 'task' as const, ...p })))
-        }
-        return {
-            rows: list,
-            range: ganttRange(
-                scheduled.map((p) => p.span),
-                today,
-                zoom,
-            ),
-        }
-    }, [visible, today, zoom, unscheduledOpen])
+    const { rows, spans } = useMemo(
+        () => ganttRows(tasks, { collapsed, showDone, unscheduledOpen }),
+        [tasks, collapsed, showDone, unscheduledOpen],
+    )
+    const range = useMemo(() => ganttRange(spans, today, zoom), [spans, today, zoom])
+    /** Main tasks with subtasks on the chart (those under a closed "Not scheduled" aside) */
+    const foldable = rows.flatMap((r) => (r.kind === 'task' && r.subtasks ? [r.task.id] : []))
+    const allCollapsed = foldable.every((id) => collapsed.has(id))
+    const toggle = (taskId: string) =>
+        setCollapsed((current) => {
+            const next = new Set(current)
+            if (!next.delete(taskId)) next.add(taskId)
+            return next
+        })
 
     const months = useMemo(() => monthCells(range), [range])
     const weeks = useMemo(() => weekCells(range), [range])
@@ -160,10 +151,9 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
     /** Fits every scheduled task into the visible width with the closest zoom */
     const fit = () => {
         const el = scroller.current
-        const spans = rows.flatMap((r) => (r.kind === 'task' && r.span ? [r.span] : []))
-        if (!el || !spans.length) return
-        const first = spans.reduce((m, s) => (s.start < m ? s.start : m), spans[0].start)
-        const last = spans.reduce((m, s) => (s.end > m ? s.end : m), spans[0].end)
+        const whole = hullSpan(spans)
+        if (!el || !whole) return
+        const { start: first, end: last } = whole
         const needed = daysBetween(first, last) + 14
         const available = el.clientWidth - LEFT_WIDTH
         const best = ZOOMS.map((z) => z.value).find((z) => needed * GANTT_DAY_WIDTH[z] <= available) ?? 'quarter'
@@ -252,6 +242,11 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
                 <Button size="sm" icon={<FitViewIcon />} onClick={fit}>
                     Fit
                 </Button>
+                {foldable.length > 0 && (
+                    <Button size="sm" onClick={() => setCollapsed(new Set(allCollapsed ? [] : foldable))}>
+                        {allCollapsed ? 'Expand all' : 'Collapse all'}
+                    </Button>
+                )}
                 <label className="flex items-center gap-2 text-sm font-semibold">
                     <Switcher checked={showDone} onChange={(checked) => setShowDone(checked)} />
                     Show done
@@ -314,6 +309,10 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
                                 <TaskListRow
                                     key={row.task.id}
                                     task={row.task}
+                                    subtasks={row.subtasks}
+                                    collapsed={row.collapsed}
+                                    onToggle={() => toggle(row.task.id)}
+                                    onAddSubtask={canManage ? () => onAddSubtask(row.task) : undefined}
                                     today={today}
                                     selected={selected?.taskId === row.task.id}
                                     hovered={hovered === row.task.id}
@@ -419,14 +418,16 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
                                                     ? dragSpan(row.span, drag.mode, drag.delta)
                                                     : row.span
                                             }
+                                            summary={row.summary}
                                             rangeStart={range.start}
                                             dayWidth={dayWidth}
                                             today={today}
                                             dragging={drag?.taskId === row.task.id && drag.moved}
                                             selected={selected?.taskId === row.task.id}
-                                            canManage={canManage}
+                                            // A summary follows its subtasks' dates: it has none to drag
+                                            canManage={canManage && !row.summary}
                                             onPointerDown={(event, mode) => startDrag(event, row.task, mode)}
-                                            onPointerMove={moveDrag}
+                                            onPointerMove={row.summary ? undefined : moveDrag}
                                             onPointerUp={(event) => endDrag(event, row.task, row.span as GanttSpan)}
                                             onKeyOpen={(anchor) => setSelected({ taskId: row.task.id, anchor })}
                                         />
@@ -445,7 +446,7 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
             {canManage && (
                 <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
                     Click a bar for its details. Drag it to move the task, or drag its ends to change the start or due
-                    date.
+                    date. Add a subtask with the + on a task’s row.
                 </p>
             )}
 
@@ -467,9 +468,16 @@ export default function TaskGantt({ tasks, today, canManage, onOpen, onReschedul
     )
 }
 
-/** A task in the list: status dot, code and name (opens its details), start and due */
+/**
+ * A task in the list: status dot, code and name (opens its details), start and due. A main task folds its subtasks
+ * and adds one (the + on hover or focus); a subtask is indented under it.
+ */
 function TaskListRow({
     task,
+    subtasks,
+    collapsed,
+    onToggle,
+    onAddSubtask,
     today,
     selected,
     hovered,
@@ -477,6 +485,10 @@ function TaskListRow({
     onSelect,
 }: {
     task: ClientTask
+    subtasks: number
+    collapsed: boolean
+    onToggle: () => void
+    onAddSubtask?: () => void
     today: string
     selected: boolean
     hovered: boolean
@@ -487,34 +499,84 @@ function TaskListRow({
     return (
         <div
             className={classNames(
-                'grid grid-cols-[1fr_76px_76px] items-center border-b border-gray-100 px-4 text-sm transition-colors dark:border-gray-800',
+                'group/item grid grid-cols-[1fr_76px_76px] items-center border-b border-gray-100 pr-4 pl-2 text-sm transition-colors dark:border-gray-800',
                 selected ? 'bg-primary-subtle' : hovered && 'bg-gray-50 dark:bg-gray-800/40',
             )}
             style={{ height: ROW }}
             onPointerEnter={() => onHover(true)}
             onPointerLeave={() => onHover(false)}
         >
-            <button
-                type="button"
-                onClick={(event) => onSelect(event.currentTarget.getBoundingClientRect())}
-                className="flex min-w-0 items-center gap-2 pr-2 text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
-            >
-                <span
-                    aria-hidden
-                    className={classNames('h-2.5 w-2.5 shrink-0 rounded-full', workStageBarClass[task.status])}
-                />
-                <span className="sr-only">{taskStatusLabel[task.status]}:</span>
-                <span className="shrink-0 text-xs font-semibold text-gray-400">{task.code}</span>
-                <span
-                    className={classNames(
-                        'truncate font-semibold text-gray-900 dark:text-gray-100',
-                        task.status === 'done' && 'text-gray-500 line-through decoration-gray-300 dark:text-gray-400',
-                    )}
-                    title={task.title}
+            <div className={classNames('relative flex min-w-0 items-center pr-2', task.parentId && 'pl-5')}>
+                {subtasks > 0 ? (
+                    <button
+                        type="button"
+                        onClick={onToggle}
+                        aria-expanded={!collapsed}
+                        aria-label={`${collapsed ? 'Show' : 'Hide'} the ${subtasks === 1 ? 'subtask' : `${subtasks} subtasks`} of ${task.code}`}
+                        title={collapsed ? 'Show subtasks' : 'Hide subtasks'}
+                        className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary dark:text-gray-400 dark:hover:bg-gray-700"
+                    >
+                        <ExpandIcon
+                            aria-hidden
+                            className={classNames(
+                                'transition-transform motion-reduce:transition-none',
+                                collapsed && '-rotate-90',
+                            )}
+                        />
+                    </button>
+                ) : (
+                    <span aria-hidden className="mr-1 w-6 shrink-0" />
+                )}
+                <button
+                    type="button"
+                    onClick={(event) => onSelect(event.currentTarget.getBoundingClientRect())}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
                 >
-                    {task.title}
-                </span>
-            </button>
+                    <span
+                        aria-hidden
+                        className={classNames(
+                            'shrink-0 rounded-full',
+                            task.parentId ? 'h-2 w-2' : 'h-2.5 w-2.5',
+                            workStageBarClass[task.status],
+                        )}
+                    />
+                    <span className="sr-only">
+                        {task.parentId ? 'Subtask, ' : ''}
+                        {taskStatusLabel[task.status]}:
+                    </span>
+                    <span className="shrink-0 text-xs font-semibold text-gray-400">{task.code}</span>
+                    <span
+                        className={classNames(
+                            'truncate text-gray-900 dark:text-gray-100',
+                            !task.parentId && 'font-semibold',
+                            task.status === 'done' &&
+                                'text-gray-500 line-through decoration-gray-300 dark:text-gray-400',
+                        )}
+                        title={task.title}
+                    >
+                        {task.title}
+                    </span>
+                    {collapsed && (
+                        <span
+                            aria-hidden
+                            className="shrink-0 rounded-full bg-gray-100 px-1.5 text-[11px] font-semibold text-gray-600 tabular-nums dark:bg-gray-700 dark:text-gray-300"
+                        >
+                            +{subtasks}
+                        </span>
+                    )}
+                </button>
+                {onAddSubtask && !task.parentId && (
+                    <button
+                        type="button"
+                        onClick={onAddSubtask}
+                        aria-label={`Add a subtask to ${task.code}`}
+                        title="Add a subtask"
+                        className="absolute right-0 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white text-gray-500 opacity-0 pointer-coarse:static pointer-coarse:ml-1 dark:bg-gray-900 group-hover/item:opacity-100 hover:bg-gray-100 hover:text-primary focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:opacity-100 dark:text-gray-400 dark:hover:bg-gray-700"
+                    >
+                        <AddIcon aria-hidden />
+                    </button>
+                )}
+            </div>
             <span className="text-xs text-gray-600 tabular-nums dark:text-gray-300">
                 {task.startsOn ? formatDate(task.startsOn).replace(/ \d{4}$/, '') : '—'}
             </span>
@@ -534,6 +596,8 @@ function TaskListRow({
 interface GanttBarProps {
     task: ClientTask
     span: GanttSpan
+    /** The span of its subtasks, for a main task without dates of its own: a thin bar that can't be dragged */
+    summary: boolean
     rangeStart: string
     dayWidth: number
     today: string
@@ -541,7 +605,7 @@ interface GanttBarProps {
     selected: boolean
     canManage: boolean
     onPointerDown: (event: PointerEvent, mode: GanttDragMode) => void
-    onPointerMove: (event: PointerEvent) => void
+    onPointerMove?: (event: PointerEvent) => void
     onPointerUp: (event: PointerEvent) => void
     onKeyOpen: (anchor: DOMRect) => void
 }
@@ -552,10 +616,12 @@ const TITLE_INSIDE = 132
 /**
  * One task on the timeline: a solid bar in its status colour (a thin line along the bottom shows how far through
  * its window today is) or, with only a due date, a diamond. An overdue task trails a dashed red line to today.
+ * Subtasks' bars are slimmer than their main task's.
  */
 function GanttBar({
     task,
     span,
+    summary,
     rangeStart,
     dayWidth,
     today,
@@ -570,15 +636,16 @@ function GanttBar({
     const left = daysBetween(rangeStart, span.start) * dayWidth
     const barWidth = spanDays(span) * dayWidth
     const done = task.status === 'done'
-    const overdue = !done && span.end < today
+    // A summary isn't late itself: the late subtasks under it say so
+    const overdue = !done && !summary && span.end < today
     const daysLate = overdue ? daysBetween(span.end, today) : 0
     const progress = scheduleProgress(span, today, done)
-    const titleInside = !span.milestone && barWidth >= TITLE_INSIDE
+    const titleInside = !span.milestone && !summary && barWidth >= TITLE_INSIDE
     const end = span.milestone ? left + dayWidth / 2 + 10 : left + barWidth
     const todayCentre = daysBetween(rangeStart, today) * dayWidth + dayWidth / 2
     const label = `${task.code} ${task.title}, ${taskStatusLabel[task.status]}, ${
         span.milestone ? `due ${formatDate(span.end)}` : `${formatDate(span.start)} to ${formatDate(span.end)}`
-    }${overdue ? `, ${daysLate} ${daysLate === 1 ? 'day' : 'days'} overdue` : ''}`
+    }${summary ? ' (its subtasks’ dates)' : ''}${overdue ? `, ${daysLate} ${daysLate === 1 ? 'day' : 'days'} overdue` : ''}`
     const handlers = {
         onPointerMove,
         onPointerUp,
@@ -624,7 +691,12 @@ function GanttBar({
                     aria-label={label}
                     title={label}
                     className={classNames(
-                        'gantt-bar group/bar absolute top-1/2 z-[1] -mt-3.5 h-7 overflow-hidden rounded-lg select-none',
+                        'gantt-bar group/bar absolute top-1/2 z-[1] overflow-hidden select-none',
+                        summary
+                            ? '-mt-1 h-2 rounded-full'
+                            : task.parentId
+                              ? '-mt-[11px] h-[22px] rounded-md'
+                              : '-mt-3.5 h-7 rounded-lg',
                         `gantt-bar-${task.status}`,
                         !dragging && 'gantt-bar-enter',
                         focusRing,
@@ -637,14 +709,16 @@ function GanttBar({
                     {...handlers}
                 >
                     <span className="relative flex h-full items-center gap-1.5 px-2.5 text-xs font-semibold">
-                        {done && <CheckIcon aria-hidden className="shrink-0 text-sm" />}
+                        {done && !summary && <CheckIcon aria-hidden className="shrink-0 text-sm" />}
                         {titleInside ? (
                             <span className="truncate">{task.title}</span>
                         ) : (
-                            barWidth >= 48 && !done && <span className="tabular-nums">{spanDays(span)}d</span>
+                            barWidth >= 48 &&
+                            !summary &&
+                            !done && <span className="tabular-nums">{spanDays(span)}d</span>
                         )}
                     </span>
-                    {!done && progress > 0 && (
+                    {!done && !summary && progress > 0 && (
                         <span
                             aria-hidden
                             className="gantt-bar-elapsed absolute bottom-[3px] left-1.5 h-[2px] rounded-full"

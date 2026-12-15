@@ -34,7 +34,7 @@ export default function RoleCards() {
             <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
                 Everyone has one role. Change a person’s role in the accounts list below.
             </p>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {ROLES.map((role) => {
                     const summary = byRole.get(role)
                     const active = roleFilter === role

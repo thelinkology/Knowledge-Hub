@@ -181,7 +181,9 @@ function ImageForm({ onClose, onInsert }: Omit<ImageDialogProps, 'isOpen'>) {
             </FormItem>
 
             <div className="mt-2 flex justify-end gap-2">
-                <Button onClick={onClose}>Cancel</Button>
+                <Button variant="plain" onClick={onClose}>
+                    Cancel
+                </Button>
                 <Button variant="solid" disabled={!chosen || !alt.trim() || uploading} onClick={insert}>
                     Insert image
                 </Button>

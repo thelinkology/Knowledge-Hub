@@ -42,6 +42,7 @@ import { findMentions } from '@/utils/mentions'
 import { commentExcerpt } from '@/utils/activity'
 import { filePreviewKind, inspectUpload, toSafeSegment } from '@/utils/clientFiles'
 import { allInOrder } from '@/utils/promises'
+import { isAdminRole, TEAM_ROLES } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 import type { ActivityEntry } from '@/@types/activity/Activity'
 import type { ClientOption } from '@/@types/clients/Client'
@@ -180,7 +181,11 @@ async function assertTeamMembers(ids: string[]) {
     const wanted = [...new Set(ids)]
     if (!wanted.length) return wanted
     const found = unwrap(
-        await supabaseAdmin().from('profiles').select('id').in('id', wanted).in('role', ['editor', 'admin']),
+        await supabaseAdmin()
+            .from('profiles')
+            .select('id')
+            .in('id', wanted)
+            .in('role', [...TEAM_ROLES]),
         'find the people',
     )
     if (found.length !== wanted.length) {
@@ -342,7 +347,12 @@ export async function getIssuePeople(user: SessionUser, issueId: string): Promis
 async function peopleOfClient(clientId: string): Promise<IssuePeople> {
     const db = supabaseAdmin()
     const [team, members] = await Promise.all([
-        db.from('profiles').select('id, display_name').in('role', ['editor', 'admin']).order('display_name').limit(500),
+        db
+            .from('profiles')
+            .select('id, display_name')
+            .in('role', [...TEAM_ROLES])
+            .order('display_name')
+            .limit(500),
         db
             .from('client_members')
             .select('user_id, profile:profiles(display_name, role)')
@@ -465,7 +475,7 @@ export async function deleteIssueComment(user: SessionUser, issueId: string, com
     ])
     const comment = unwrapMaybe(found, 'find the comment')
     if (!comment) throw new NotFoundError('That comment doesn’t exist any more.', 'COMMENT_NOT_FOUND')
-    if (comment.author_id !== user.id && user.role !== 'admin') {
+    if (comment.author_id !== user.id && !isAdminRole(user.role)) {
         throw new ForbiddenError('Only the person who wrote a comment can remove it.', 'NOT_COMMENT_AUTHOR')
     }
     const files = unwrap(stored, 'find the comment’s files')

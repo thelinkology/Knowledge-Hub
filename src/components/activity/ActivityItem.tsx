@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import UserAvatar from '@/components/shared/UserAvatar'
-import { AttachmentIcon, CalendarIcon, FileIcon, IssueIcon, TagIcon } from '@/configs/icons.config'
+import { AttachmentIcon, CalendarIcon, FileIcon, IssueIcon, TagIcon, TimerIcon } from '@/configs/icons.config'
 import navigationIcon from '@/configs/icons.config'
 import { getClientPath, getIssuePath } from '@/configs/app.config'
 import { formatDateTime } from '@/utils/dates'
@@ -41,8 +41,8 @@ function Strong({ children }: { children: ReactNode }) {
 /** A status with its coloured dot */
 function Status({ label, dot }: { label: string; dot: string }) {
     return (
-        <span className="inline-flex items-center gap-1.5 font-semibold text-gray-900 dark:text-gray-100">
-            <span className={classNames('h-2 w-2 rounded-full', dot)} aria-hidden />
+        <span className="ml-0.5 font-semibold whitespace-nowrap text-gray-900 dark:text-gray-100">
+            <span className={classNames('mr-1.5 inline-block h-2 w-2 rounded-full align-[0.05em]', dot)} aria-hidden />
             {label}
         </span>
     )
@@ -60,7 +60,10 @@ function Subject({ entry }: { entry: ActivityEntry }) {
                 : null
     if (href) {
         return (
-            <Link href={href} className="font-semibold text-primary hover:underline">
+            <Link
+                href={href}
+                className="font-semibold text-gray-900 hover:text-primary hover:underline dark:text-gray-100 dark:hover:text-primary"
+            >
                 {entry.subjectLabel}
             </Link>
         )
@@ -218,6 +221,27 @@ function describe(entry: ActivityEntry, audience: ActivityItemProps['audience'])
                         </>
                     )
             }
+        case 'hours':
+            switch (entry.action) {
+                case 'added':
+                    return (
+                        <>
+                            added <Strong>{d.title}</Strong> to the hours bucket ({entry.subjectLabel})
+                        </>
+                    )
+                case 'deleted':
+                    return (
+                        <>
+                            removed <Strong>{d.title}</Strong> from the hours bucket ({entry.subjectLabel})
+                        </>
+                    )
+                default:
+                    return (
+                        <>
+                            changed {subject} in the hours bucket to <Strong>{d.title}</Strong>
+                        </>
+                    )
+            }
     }
 }
 
@@ -232,13 +256,15 @@ export function ActivityMedia({ entry }: { entry: ActivityEntry }) {
             <CalendarIcon />
         ) : entry.area === 'build' ? (
             navigationIcon.folder
+        ) : entry.area === 'hours' ? (
+            <TimerIcon />
         ) : entry.action === 'reported' ? (
             <IssueIcon />
         ) : null
     if (icon) {
         return (
             <span
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white text-base text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-base text-gray-900 dark:bg-gray-700 dark:text-gray-100"
                 aria-hidden
             >
                 {icon}
@@ -249,8 +275,8 @@ export function ActivityMedia({ entry }: { entry: ActivityEntry }) {
 }
 
 /**
- * One line of the activity log: "<person> <what happened> <time>", and the comment itself under a
- * comment. `stacked` puts the time under the name (the narrow panel beside an issue).
+ * One line of the activity log: "<person> <what happened> <time>", level with the avatar, and the comment itself
+ * in a box under a comment. `stacked` puts the time under the name (the narrow panel beside an issue).
  */
 export default function ActivityItem({ entry, audience, stacked }: ActivityItemProps & { stacked?: boolean }) {
     const time = (
@@ -273,7 +299,7 @@ export default function ActivityItem({ entry, audience, stacked }: ActivityItemP
     )
     const actor = <Strong>{entry.actorName ?? 'Former user'}</Strong>
     return (
-        <div className="min-w-0">
+        <div className="min-w-0 break-words">
             {stacked ? (
                 <>
                     <p className="text-sm">{actor}</p>
@@ -281,12 +307,12 @@ export default function ActivityItem({ entry, audience, stacked }: ActivityItemP
                     <p className="text-sm text-gray-600 dark:text-gray-300">{describe(entry, audience)}</p>
                 </>
             ) : (
-                <p className="text-sm text-gray-600 dark:text-gray-300">
+                <p className="pt-1.5 text-sm text-gray-500 dark:text-gray-400">
                     {actor} {describe(entry, audience)} <span className="ml-1">{meta}</span>
                 </p>
             )}
             {entry.action === 'commented' && entry.details.excerpt && (
-                <blockquote className="mt-2 rounded-2xl bg-gray-100 px-4 py-3 text-sm whitespace-pre-wrap text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                <blockquote className="mt-3 rounded-2xl bg-gray-100 px-4 py-3 text-sm whitespace-pre-wrap text-gray-600 dark:bg-gray-700 dark:text-gray-200">
                     {entry.details.excerpt}
                 </blockquote>
             )}
@@ -303,7 +329,9 @@ export default function ActivityItem({ entry, audience, stacked }: ActivityItemP
                 entry.action !== 'commented' &&
                 entry.details.title &&
                 entry.details.title !== entry.subjectLabel && (
-                    <p className="mt-0.5 truncate text-sm text-gray-500 dark:text-gray-400">{entry.details.title}</p>
+                    <p className="mt-0.5 line-clamp-2 text-sm text-gray-500 dark:text-gray-400">
+                        {entry.details.title}
+                    </p>
                 )}
         </div>
     )

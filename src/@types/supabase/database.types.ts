@@ -1033,6 +1033,57 @@ export type Database = {
                     },
                 ]
             }
+            client_hour_buckets: {
+                Row: {
+                    id: string
+                    client_id: string
+                    name: string
+                    minutes: number
+                    starts_on: string
+                    note: string
+                    created_by: string | null
+                    created_at: string
+                    updated_at: string
+                }
+                Insert: {
+                    id?: string
+                    client_id: string
+                    name: string
+                    minutes: number
+                    starts_on?: string
+                    note?: string
+                    created_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Update: {
+                    id?: string
+                    client_id?: string
+                    name?: string
+                    minutes?: number
+                    starts_on?: string
+                    note?: string
+                    created_by?: string | null
+                    created_at?: string
+                    updated_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'client_hour_buckets_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_hour_buckets_created_by_fkey'
+                        columns: ['created_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
             client_issue_assignees: {
                 Row: {
                     issue_id: string
@@ -1353,6 +1404,8 @@ export type Database = {
                     created_at: string
                     updated_at: string
                     starts_on: string | null
+                    parent_id: string | null
+                    parent_number: number | null
                 }
                 Insert: {
                     id?: string
@@ -1371,6 +1424,8 @@ export type Database = {
                     created_at?: string
                     updated_at?: string
                     starts_on?: string | null
+                    parent_id?: string | null
+                    parent_number?: number | null
                 }
                 Update: {
                     id?: string
@@ -1389,6 +1444,8 @@ export type Database = {
                     created_at?: string
                     updated_at?: string
                     starts_on?: string | null
+                    parent_id?: string | null
+                    parent_number?: number | null
                 }
                 Relationships: [
                     {
@@ -1410,6 +1467,13 @@ export type Database = {
                         columns: ['created_by']
                         isOneToOne: false
                         referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'client_tasks_parent_id_fkey'
+                        columns: ['parent_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_tasks'
                         referencedColumns: ['id']
                     },
                     {
@@ -2097,6 +2161,173 @@ export type Database = {
                 }
                 Relationships: []
             }
+            time_entries: {
+                Row: {
+                    id: string
+                    client_id: string
+                    task_id: string
+                    user_id: string | null
+                    person_name: string
+                    spent_on: string
+                    minutes: number
+                    note: string
+                    scoped: boolean
+                    created_at: string
+                    updated_at: string
+                    timesheet_id: string | null
+                }
+                Insert: {
+                    id?: string
+                    client_id: string
+                    task_id: string
+                    user_id?: string | null
+                    person_name: string
+                    spent_on: string
+                    minutes: number
+                    note?: string
+                    scoped?: boolean
+                    created_at?: string
+                    updated_at?: string
+                    timesheet_id?: string | null
+                }
+                Update: {
+                    id?: string
+                    client_id?: string
+                    task_id?: string
+                    user_id?: string | null
+                    person_name?: string
+                    spent_on?: string
+                    minutes?: number
+                    note?: string
+                    scoped?: boolean
+                    created_at?: string
+                    updated_at?: string
+                    timesheet_id?: string | null
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'time_entries_client_id_fkey'
+                        columns: ['client_id']
+                        isOneToOne: false
+                        referencedRelation: 'clients'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'time_entries_task_fkey'
+                        columns: ['client_id', 'task_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_tasks'
+                        referencedColumns: ['client_id', 'id']
+                    },
+                    {
+                        foreignKeyName: 'time_entries_timesheet_id_fkey'
+                        columns: ['timesheet_id']
+                        isOneToOne: false
+                        referencedRelation: 'timesheets'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'time_entries_user_id_fkey'
+                        columns: ['user_id']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            time_timers: {
+                Row: {
+                    user_id: string
+                    task_id: string
+                    note: string
+                    scoped: boolean
+                    started_at: string
+                }
+                Insert: {
+                    user_id: string
+                    task_id: string
+                    note?: string
+                    scoped?: boolean
+                    started_at?: string
+                }
+                Update: {
+                    user_id?: string
+                    task_id?: string
+                    note?: string
+                    scoped?: boolean
+                    started_at?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'time_timers_task_id_fkey'
+                        columns: ['task_id']
+                        isOneToOne: false
+                        referencedRelation: 'client_tasks'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'time_timers_user_id_fkey'
+                        columns: ['user_id']
+                        isOneToOne: true
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
+            timesheets: {
+                Row: {
+                    id: string
+                    user_id: string | null
+                    person_name: string
+                    week_start: string
+                    status: Database['public']['Enums']['timesheet_status']
+                    submitted_at: string
+                    decided_by: string | null
+                    decided_by_name: string | null
+                    decided_at: string | null
+                    note: string
+                }
+                Insert: {
+                    id?: string
+                    user_id?: string | null
+                    person_name: string
+                    week_start: string
+                    status?: Database['public']['Enums']['timesheet_status']
+                    submitted_at?: string
+                    decided_by?: string | null
+                    decided_by_name?: string | null
+                    decided_at?: string | null
+                    note?: string
+                }
+                Update: {
+                    id?: string
+                    user_id?: string | null
+                    person_name?: string
+                    week_start?: string
+                    status?: Database['public']['Enums']['timesheet_status']
+                    submitted_at?: string
+                    decided_by?: string | null
+                    decided_by_name?: string | null
+                    decided_at?: string | null
+                    note?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: 'timesheets_decided_by_fkey'
+                        columns: ['decided_by']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                    {
+                        foreignKeyName: 'timesheets_user_id_fkey'
+                        columns: ['user_id']
+                        isOneToOne: false
+                        referencedRelation: 'profiles'
+                        referencedColumns: ['id']
+                    },
+                ]
+            }
         }
         Views: { [_ in never]: never }
         Functions: {
@@ -2141,6 +2372,16 @@ export type Database = {
                 Args: { p_client_id: string }
                 Returns: boolean
             }
+            client_hours: {
+                Args: { p_client_id?: string }
+                Returns: {
+                    client_id: string
+                    client_name: string
+                    bucket_minutes: number
+                    scoped_minutes: number
+                    other_minutes: number
+                }[]
+            }
             hit_rate_limit: {
                 Args: { p_key: string; p_window_seconds: number; p_max: number }
                 Returns: Json
@@ -2152,6 +2393,28 @@ export type Database = {
             is_editor: {
                 Args: never
                 Returns: boolean
+            }
+            list_timesheets: {
+                Args: {
+                    p_status: Database['public']['Enums']['timesheet_status']
+                    p_id: string
+                    p_offset: number
+                    p_limit: number
+                }
+                Returns: {
+                    id: string
+                    user_id: string
+                    person_name: string
+                    week_start: string
+                    status: Database['public']['Enums']['timesheet_status']
+                    submitted_at: string
+                    decided_by_name: string
+                    decided_at: string
+                    note: string
+                    scoped_minutes: number
+                    other_minutes: number
+                    total: number
+                }[]
             }
             list_user_accounts: {
                 Args: {
@@ -2262,14 +2525,26 @@ export type Database = {
                 Args: { p_conversation_id: string; p_owner_id: string; p_question: string }
                 Returns: string
             }
+            stop_time_timer: {
+                Args: { p_user_id: string; p_person_name: string; p_spent_on: string }
+                Returns: string
+            }
+            submit_timesheet: {
+                Args: { p_user_id: string; p_person_name: string; p_week_start: string }
+                Returns: string
+            }
+            time_report: {
+                Args: { p_from: string; p_to: string; p_client_id: string; p_user_id: string }
+                Returns: Json
+            }
             user_role: {
                 Args: never
                 Returns: Database['public']['Enums']['app_role']
             }
         }
         Enums: {
-            activity_area: 'task' | 'issue' | 'file' | 'decision' | 'event' | 'build'
-            app_role: 'viewer' | 'editor' | 'admin'
+            activity_area: 'task' | 'issue' | 'file' | 'decision' | 'event' | 'build' | 'hours'
+            app_role: 'viewer' | 'editor' | 'admin' | 'approver'
             article_kind: 'concept' | 'how_to' | 'tutorial' | 'reference' | 'troubleshooting' | 'best_practice'
             asset_kind: 'script' | 'reference_architecture' | 'demo_asset' | 'component' | 'template'
             audience: 'internal' | 'customer'
@@ -2290,6 +2565,7 @@ export type Database = {
             task_kind: 'task' | 'bug' | 'change' | 'question'
             task_priority: 'low' | 'normal' | 'high'
             task_status: 'todo' | 'in_progress' | 'in_review' | 'done'
+            timesheet_status: 'pending' | 'approved' | 'returned'
         }
         CompositeTypes: { [_ in never]: never }
     }

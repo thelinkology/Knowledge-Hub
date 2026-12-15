@@ -13,6 +13,7 @@ import {
     issuesPath,
     knowledgePath,
     libraryPath,
+    timePath,
     workloadPath,
 } from './app.config'
 import { NAV_ITEM_TYPE_ITEM, NAV_ITEM_TYPE_TITLE } from '@/constants/navigation.constant'
@@ -62,6 +63,7 @@ const navigationConfig: NavigationTree[] = [
         item('clients', clientsPath, 'Clients', 'clients', ['clients.read']),
         item('issues', issuesPath, 'Issues', 'issues', ['issues.use']),
         item('workload', workloadPath, 'Team workload', 'workload', ['clients.read'], 'Workload'),
+        item('time', timePath, 'Time tracking', 'time', ['time.track'], 'Time'),
         item('chat', chatPath, 'Chat', 'chat', ['chat.use']),
     ]),
     section('requirements', 'Requirements', [
@@ -102,6 +104,7 @@ export const navigationTone: Record<string, NavTone> = {
     clients: 'amber',
     issues: 'rose',
     workload: 'green',
+    time: 'teal',
     chat: 'pink',
     intakes: 'cyan',
     brds: 'indigo',

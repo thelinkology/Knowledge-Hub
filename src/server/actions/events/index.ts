@@ -87,7 +87,7 @@ export async function getClientCalendar(clientId: string): Promise<ClientCalenda
         db.from('client_events').select(SELECT).eq('client_id', clientId).order('starts_on').limit(2000),
         db
             .from('client_tasks')
-            .select('id, number, title, status, due_on')
+            .select('id, number, parent_number, title, status, due_on')
             .eq('client_id', clientId)
             .not('due_on', 'is', null)
             .limit(2000),
@@ -102,7 +102,7 @@ export async function getClientCalendar(clientId: string): Promise<ClientCalenda
         ...unwrap(tasks, 'load the task due dates').map((t) => ({
             kind: 'task' as const,
             id: t.id,
-            code: taskCode(t.number),
+            code: taskCode(t.number, t.parent_number),
             title: t.title,
             dueOn: t.due_on as string,
             done: t.status === 'done',

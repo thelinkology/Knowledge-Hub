@@ -40,6 +40,7 @@ export type ClientTab =
     | 'tasks'
     | 'issues'
     | 'calendar'
+    | 'time'
     | 'activity'
     | 'knowledge'
     | 'library'
@@ -57,6 +58,9 @@ export const getIssuePath = (issueId: string) => `${issuesPath}/${issueId}`
 
 // Team workload: everyone's tasks and issues across clients
 export const workloadPath = '/workload'
+
+// Time tracking: the timesheet, the timer and the hours reports
+export const timePath = '/time'
 
 // Chat: ask Claude about everything in the hub
 export const chatPath = '/chat'

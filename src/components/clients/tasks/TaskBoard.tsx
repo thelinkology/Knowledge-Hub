@@ -5,8 +5,16 @@ import Button from '@/components/ui/Button'
 import Dropdown from '@/components/ui/Dropdown'
 import Tag from '@/components/ui/Tag'
 import UserAvatar from '@/components/shared/UserAvatar'
-import { AddIcon, CalendarIcon, CommentIcon, MoreIcon, MoveRightIcon, PreviewIcon } from '@/configs/icons.config'
-import { dropIndex, taskColumns } from '@/utils/taskBoard'
+import {
+    AddIcon,
+    CalendarIcon,
+    CommentIcon,
+    MoreIcon,
+    MoveRightIcon,
+    PreviewIcon,
+    SubtasksIcon,
+} from '@/configs/icons.config'
+import { dropIndex, taskColumns, type SubtaskProgress } from '@/utils/taskBoard'
 import { formatDate } from '@/utils/dates'
 import classNames from '@/utils/classNames'
 import {
@@ -22,9 +30,12 @@ import {
 
 interface TaskBoardProps {
     tasks: ClientTask[]
+    /** How many of each main task's subtasks are done (subtasks have no card of their own) */
+    progress: Map<string, SubtaskProgress>
     canManage: boolean
     onOpen: (task: ClientTask) => void
     onAdd: (status: TaskStatus) => void
+    onAddSubtask: (task: ClientTask) => void
     /**
      * A card dropped at `index` of `status` (0 = top), counted without the card itself; `how` = dragged, or moved
      * with the card's "…" menu (to the bottom of the column: the way without a mouse)
@@ -39,16 +50,18 @@ interface Dragging {
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
-/** A card's "…" menu: open it, or (editors) move it to another column without dragging */
+/** A card's "…" menu: open it, or (editors) add a subtask or move it to another column without dragging */
 function TaskCardMenu({
     task,
     canMove,
     onOpen,
+    onAddSubtask,
     onMoveTo,
 }: {
     task: ClientTask
     canMove: boolean
     onOpen: () => void
+    onAddSubtask: () => void
     onMoveTo: (status: TaskStatus) => void
 }) {
     const item = (icon: ReactNode, label: string) => (
@@ -75,6 +88,11 @@ function TaskCardMenu({
             <Dropdown.Item eventKey="open" onClick={onOpen}>
                 {item(<PreviewIcon />, 'Open')}
             </Dropdown.Item>
+            {canMove && (
+                <Dropdown.Item eventKey="add-subtask" onClick={onAddSubtask}>
+                    {item(<SubtasksIcon />, 'Add a subtask')}
+                </Dropdown.Item>
+            )}
             {canMove &&
                 TASK_STATUSES.filter((status) => status !== task.status).map((status) => (
                     <Dropdown.Item key={status} eventKey={`move-${status}`} onClick={() => onMoveTo(status)}>
@@ -87,17 +105,21 @@ function TaskCardMenu({
 
 function TaskCard({
     task,
+    progress,
     draggable,
     dragging,
     onOpen,
+    onAddSubtask,
     onMoveTo,
     onDragStart,
     onDragEnd,
 }: {
     task: ClientTask
+    progress?: SubtaskProgress
     draggable: boolean
     dragging: boolean
     onOpen: () => void
+    onAddSubtask: () => void
     onMoveTo: (status: TaskStatus) => void
     onDragStart: (event: DragEvent) => void
     onDragEnd: () => void
@@ -149,7 +171,7 @@ function TaskCard({
                             </span>
                         )}
                     </span>
-                    <span className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                    <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs whitespace-nowrap text-gray-500 dark:text-gray-400">
                         {task.dueOn && (
                             <span
                                 className={classNames('flex items-center gap-1', overdue && 'font-semibold text-error')}
@@ -157,6 +179,19 @@ function TaskCard({
                                 <CalendarIcon aria-hidden />
                                 {formatDate(task.dueOn)}
                                 {overdue && <span className="sr-only">(overdue)</span>}
+                            </span>
+                        )}
+                        {progress && (
+                            <span
+                                className={classNames(
+                                    'relative flex items-center gap-1 tabular-nums',
+                                    progress.done === progress.total && 'text-success',
+                                )}
+                                title={`${progress.done} of ${progress.total} subtasks done`}
+                            >
+                                <SubtasksIcon aria-hidden />
+                                {progress.done}/{progress.total}
+                                <span className="sr-only">subtasks done</span>
                             </span>
                         )}
                         {task.commentCount > 0 && (
@@ -170,7 +205,13 @@ function TaskCard({
                 </span>
             </button>
             <span className="absolute top-2 right-2">
-                <TaskCardMenu task={task} canMove={draggable} onOpen={onOpen} onMoveTo={onMoveTo} />
+                <TaskCardMenu
+                    task={task}
+                    canMove={draggable}
+                    onOpen={onOpen}
+                    onAddSubtask={onAddSubtask}
+                    onMoveTo={onMoveTo}
+                />
             </span>
         </div>
     )
@@ -178,9 +219,10 @@ function TaskCard({
 
 /**
  * The four columns of a client's tasks. Cards are dragged within and between columns (the drop line shows
- * where); without a mouse, a card's "…" menu moves it to the bottom of another column.
+ * where); without a mouse, a card's "…" menu moves it to the bottom of another column. Subtasks show as a count on
+ * their main task's card.
  */
-export default function TaskBoard({ tasks, canManage, onOpen, onAdd, onMove }: TaskBoardProps) {
+export default function TaskBoard({ tasks, progress, canManage, onOpen, onAdd, onAddSubtask, onMove }: TaskBoardProps) {
     const columns = taskColumns(tasks)
     const [dragging, setDragging] = useState<Dragging | null>(null)
     const [over, setOver] = useState<{ status: TaskStatus; index: number } | null>(null)
@@ -264,9 +306,11 @@ export default function TaskBoard({ tasks, canManage, onOpen, onAdd, onMove }: T
                                     )}
                                     <TaskCard
                                         task={task}
+                                        progress={progress.get(task.id)}
                                         draggable={canManage}
                                         dragging={dragging?.task.id === task.id}
                                         onOpen={() => onOpen(task)}
+                                        onAddSubtask={() => onAddSubtask(task)}
                                         onMoveTo={(to) => onMove(task, to, columns[to].length, 'menu')}
                                         onDragStart={(event) => {
                                             event.dataTransfer.effectAllowed = 'move'

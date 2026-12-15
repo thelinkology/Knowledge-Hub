@@ -29,7 +29,7 @@ export async function getTeamWorkload(): Promise<TeamWorkload> {
         db
             .from('client_tasks')
             .select(
-                'id, number, title, status, due_on, client_id, client:clients(name), assignees:client_task_assignees(user_id)',
+                'id, number, parent_number, title, status, due_on, client_id, client:clients(name), assignees:client_task_assignees(user_id)',
             )
             .or(`status.neq.done,updated_at.gte.${since}`)
             .limit(5000),
@@ -48,6 +48,7 @@ export async function getTeamWorkload(): Promise<TeamWorkload> {
             const t = row as unknown as {
                 id: string
                 number: number
+                parent_number: number | null
                 title: string
                 status: TaskStatus
                 due_on: string | null
@@ -58,7 +59,7 @@ export async function getTeamWorkload(): Promise<TeamWorkload> {
             return {
                 kind: 'task' as const,
                 id: t.id,
-                code: taskCode(t.number),
+                code: taskCode(t.number, t.parent_number),
                 title: t.title,
                 clientId: t.client_id,
                 clientName: t.client?.name ?? '',

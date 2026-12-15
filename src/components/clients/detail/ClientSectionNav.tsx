@@ -42,6 +42,7 @@ export function clientSectionGroups(canRequirements: boolean): ClientSectionGrou
             sections: [
                 { tab: 'tasks', label: 'Tasks', icon: navigationIcon.tasks },
                 { tab: 'issues', label: 'Issues', icon: navigationIcon.issues },
+                { tab: 'time', label: 'Time', icon: navigationIcon.time },
                 { tab: 'calendar', label: 'Calendar', icon: navigationIcon.calendar },
                 { tab: 'activity', label: 'Activity', icon: navigationIcon.activity },
             ],
@@ -126,7 +127,12 @@ export default function ClientSectionNav({ groups, tab, onSelect, disabled, onPr
             </Tabs>
             {group.sections.length > 1 && (
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <Tabs variant="pill" value={tab} onChange={(value) => onSelect(value as ClientTab)}>
+                    <Tabs
+                        variant="pill"
+                        className="max-w-full min-w-0"
+                        value={tab}
+                        onChange={(value) => onSelect(value as ClientTab)}
+                    >
                         <Tabs.TabList aria-label={group.label} className="gap-1">
                             {group.sections.map((s) => (
                                 <Tabs.TabNav

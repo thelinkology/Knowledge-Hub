@@ -314,7 +314,7 @@ export default function EventDialog({ clientId, event, start, canManage, onClose
                         Delete event
                     </Button>
                 )}
-                <Button type="button" onClick={onClose} disabled={busy}>
+                <Button type="button" variant="plain" onClick={onClose} disabled={busy}>
                     {canManage ? 'Cancel' : 'Close'}
                 </Button>
                 {canManage && (

@@ -24,6 +24,7 @@ import { AttachmentIcon, CloseIcon, DeleteIcon, DownloadIcon, SubmitIcon } from 
 import { filePreviewKind, formatBytes } from '@/utils/clientFiles'
 import { formatDate, formatDateTime } from '@/utils/dates'
 import { tryGetErrorMessage } from '@/utils/errors'
+import { isAdminRole } from '@/@types/auth/Roles'
 import classNames from '@/utils/classNames'
 import useSession from '@/utils/hooks/useSession'
 import type { MentionPerson } from '@/utils/mentions'
@@ -256,7 +257,7 @@ export default function CommentThread({
                                     )}
                                     {!!comment.files?.length && <SentFiles files={comment.files} onView={setViewing} />}
                                 </div>
-                                {canComment && (comment.authorId === user?.id || user?.role === 'admin') && (
+                                {canComment && (comment.authorId === user?.id || isAdminRole(user?.role)) && (
                                     <Button
                                         size="xs"
                                         variant="plain"
@@ -280,7 +281,7 @@ export default function CommentThread({
                     {user && <UserAvatar userId={user.id} name={user.name} size={34} />}
                     <div
                         className={classNames(
-                            'flex-1 rounded-xl border border-transparent bg-gray-100 transition focus-within:border-primary focus-within:bg-white dark:bg-gray-800 dark:focus-within:bg-gray-900',
+                            'flex-1 rounded-xl border border-gray-200 bg-gray-50 transition focus-within:border-primary focus-within:bg-white dark:border-gray-700 dark:bg-gray-900 dark:focus-within:border-primary dark:focus-within:bg-gray-900',
                             dragging && 'border-dashed border-primary bg-primary-subtle',
                         )}
                         {...dragProps}

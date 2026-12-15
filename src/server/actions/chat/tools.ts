@@ -118,7 +118,7 @@ export const CHAT_TOOLS: Anthropic.Beta.BetaTool[] = [
     ),
     tool(
         'get_client_tasks',
-        'A client’s task board: T-001 … with title, status (todo, in_progress, in_review, done), kind, priority, due date, build, assignees and details.',
+        'A client’s task board: T-001 … (a subtask is T-001.1, under its main task) with title, status (todo, in_progress, in_review, done), kind, priority, due date, build, assignees and details.',
         {
             client: clientParam,
             status: {
@@ -373,15 +373,19 @@ async function execute<N extends ToolName>(
         case 'get_client_tasks': {
             const q = input as ToolInput<'get_client_tasks'>
             const id = await clientId(q.client)
-            const tasks = (await getClientTasks(id)).filter((t) => !q.status || t.status === q.status)
+            const all = await getClientTasks(id)
+            const codes = new Map(all.map((t) => [t.id, t.code]))
+            const tasks = all.filter((t) => !q.status || t.status === q.status)
             return {
                 content: json({
                     tasks: tasks.map((t) => ({
                         code: t.code,
+                        subtaskOf: t.parentId ? (codes.get(t.parentId) ?? null) : undefined,
                         title: t.title,
                         status: t.status,
                         kind: t.kind,
                         priority: t.priority,
+                        startsOn: t.startsOn,
                         dueOn: t.dueOn,
                         build: t.buildTag,
                         assignees: t.assignees.map((a) => a.name),

@@ -8,6 +8,7 @@ import Select from '@/components/ui/Select'
 import { Form, FormItem } from '@/components/ui/Form'
 import { toastError, toastSuccess } from '@/components/ui/toast/toast'
 import ConfirmDialog from '@/components/shared/ConfirmDialog'
+import MarkdownBodyEditor from '@/components/shared/editor/MarkdownBodyEditor'
 import { apiSaveDecision } from '@/services/decisions'
 import {
     DECISION_STATUSES,
@@ -78,7 +79,7 @@ export default function DecisionDialog({ clientId, builds, decision, onClose, on
             confirmText={decision ? 'Save' : 'Add decision'}
             confirmForm={formId}
             loading={isSubmitting}
-            width={760}
+            width={820}
         >
             <FormProvider {...form}>
                 <Form id={formId} onSubmit={form.handleSubmit(onValid)} noValidate>
@@ -196,27 +197,15 @@ export default function DecisionDialog({ clientId, builds, decision, onClose, on
                             />
                         </FormItem>
                     </div>
-                    <FormItem
-                        label="Details (Markdown, optional)"
-                        htmlFor={`${id}-details`}
-                        invalid={!!errors.details}
-                        errorMessage={errors.details?.message}
-                    >
-                        <Controller
-                            name="details"
-                            control={control}
-                            render={({ field }) => (
-                                <Input
-                                    id={`${id}-details`}
-                                    textArea
-                                    rows={5}
-                                    maxLength={20000}
-                                    placeholder="Context, options considered, what it replaces"
-                                    {...field}
-                                />
-                            )}
-                        />
-                    </FormItem>
+                    <MarkdownBodyEditor<SaveDecisionInput>
+                        name="details"
+                        id={`${id}-details`}
+                        label="Details (optional)"
+                        placeholder="Context, options considered, what it replaces"
+                        initialMode="visual"
+                        compact
+                        lineBreaks
+                    />
                     {decision && (
                         <p className="text-xs text-gray-500 dark:text-gray-400">
                             Saving keeps version {decision.version} in the history, so it can be restored.

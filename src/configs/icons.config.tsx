@@ -100,6 +100,7 @@ import {
     TbPencil,
     TbPhoto,
     TbPlayerPlay,
+    TbStopwatch,
     TbPlugConnected,
     TbPlus,
     TbPresentation,
@@ -123,6 +124,7 @@ import {
     TbSitemap,
     TbSparkles,
     TbStar,
+    TbSubtask,
     TbArrowsSort,
     TbStarFilled,
     TbSun,
@@ -194,6 +196,7 @@ export const FavoriteIcon = TbStar
 export const FavoriteFilledIcon = TbStarFilled
 export const TagIcon = TbTag
 export const HistoryIcon = TbHistory
+export const SpreadsheetIcon = TbFileSpreadsheet
 
 // ── Table of contents (sub-articles) ──
 export const IndentIcon = TbIndentIncrease
@@ -211,10 +214,12 @@ export const WarningIcon = TbAlertTriangle
 export const InfoIcon = TbInfoCircle
 export const LockedIcon = TbLock
 export const ClockIcon = TbClock
+export const TimerIcon = TbStopwatch
 export const CalendarIcon = TbCalendar
 /** The task board's views */
 export const GanttIcon = TbTimeline
 export const BoardIcon = TbLayoutKanban
+export const SubtasksIcon = TbSubtask
 export const DurationIcon = TbHourglass
 export const NotificationIcon = TbBell
 export const DarkModeIcon = TbMoon
@@ -296,6 +301,7 @@ const navigationIcon = {
     calendar: <TbCalendar />,
     activity: <TbActivity />,
     workload: <TbUsersGroup />,
+    time: <TbStopwatch />,
     audit: <TbShieldLock />,
     recent: <TbCompass />,
     help: <TbLifebuoy />,

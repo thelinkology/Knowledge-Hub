@@ -2,7 +2,7 @@
 
 import Dialog from '@/components/ui/Dialog'
 import Button, { type ButtonProps } from '@/components/ui/Button'
-import { InfoIcon, SuccessIcon, WarningIcon } from '@/configs/icons.config'
+import { SuccessIcon, WarningIcon } from '@/configs/icons.config'
 import classNames from '@/utils/classNames'
 import type { ReactNode } from 'react'
 
@@ -26,8 +26,8 @@ interface ConfirmDialogProps {
     width?: number
 }
 
-const ICONS: Record<ConfirmType, { icon: ReactNode; className: string }> = {
-    info: { icon: <InfoIcon />, className: 'bg-info-subtle text-info' },
+/** `info` (a form, a plain question) has no icon: the title and the text say it all */
+const ICONS: Record<Exclude<ConfirmType, 'info'>, { icon: ReactNode; className: string }> = {
     success: { icon: <SuccessIcon />, className: 'bg-success-subtle text-success' },
     warning: { icon: <WarningIcon />, className: 'bg-warning-subtle text-warning' },
     danger: { icon: <WarningIcon />, className: 'bg-error-subtle text-error' },
@@ -49,7 +49,7 @@ export default function ConfirmDialog({
     closable = true,
     width = 520,
 }: ConfirmDialogProps) {
-    const { icon, className } = ICONS[type]
+    const badge = type === 'info' ? null : ICONS[type]
     return (
         <Dialog
             isOpen={isOpen}
@@ -59,21 +59,23 @@ export default function ConfirmDialog({
             width={width}
         >
             <div className="flex gap-4">
-                <span
-                    className={classNames(
-                        'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-2xl',
-                        className,
-                    )}
-                >
-                    {icon}
-                </span>
+                {badge && (
+                    <span
+                        className={classNames(
+                            'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-2xl',
+                            badge.className,
+                        )}
+                    >
+                        {badge.icon}
+                    </span>
+                )}
                 <div className="min-w-0 flex-1">
-                    <h4 className="mb-2 pr-6">{title}</h4>
+                    <h4 className={classNames('pr-8', confirmForm ? 'mb-5' : 'mb-3')}>{title}</h4>
                     {children && <div className="text-gray-600 dark:text-gray-300">{children}</div>}
                 </div>
             </div>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button onClick={onClose} disabled={loading}>
+                <Button variant="plain" onClick={onClose} disabled={loading}>
                     {cancelText}
                 </Button>
                 <Button

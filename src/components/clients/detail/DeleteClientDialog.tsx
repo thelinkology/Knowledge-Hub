@@ -50,7 +50,8 @@ export default function DeleteClientDialog({ client, isOpen, onClose }: DeleteCl
                     {plural(articles, 'article', 'articles')}, {plural(assets, 'library asset', 'library assets')},{' '}
                     {plural(intakes, 'intake', 'intakes')} and {plural(brds, 'BRD', 'BRDs')}
                 </strong>
-                . Shared knowledge isn’t affected.
+                , along with its tasks, issues, files, calendar and all hours logged on it. Export the hours first (Time
+                tab) if you still need them. Shared knowledge isn’t affected.
             </p>
             <p className="mt-2 font-semibold">This can’t be undone.</p>
         </ConfirmDialog>

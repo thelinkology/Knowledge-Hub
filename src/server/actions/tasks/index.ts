@@ -5,11 +5,12 @@ import { recordAudit } from '@/server/actions/audit'
 import { recordActivity, recordActivityAfterResponse, type ActivityInput } from '@/server/actions/activity'
 import { findClient } from '@/server/actions/clients'
 import { getPeople } from '@/server/actions/users'
-import { DataError, ForbiddenError, NotFoundError } from '@/@types/errors'
+import { ConflictError, DataError, ForbiddenError, NotFoundError } from '@/@types/errors'
 import { taskCode } from '@/utils/taskBoard'
 import { commentExcerpt } from '@/utils/activity'
 import { findMentions } from '@/utils/mentions'
 import { allInOrder } from '@/utils/promises'
+import { isAdminRole, TEAM_ROLES } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
 import type {
     AddTaskCommentInput,
@@ -33,11 +34,13 @@ import type {
  */
 
 const SELECT =
-    'id, number, title, details, status, kind, priority, starts_on, due_on, build_id, position, updated_at, build:client_builds(tag), updater:profiles!client_tasks_updated_by_fkey(display_name), assignees:client_task_assignees(user_id, profile:profiles(display_name)), comments:client_task_comments(count)'
+    'id, number, parent_id, parent_number, title, details, status, kind, priority, starts_on, due_on, build_id, position, updated_at, build:client_builds(tag), updater:profiles!client_tasks_updated_by_fkey(display_name), assignees:client_task_assignees(user_id, profile:profiles(display_name)), comments:client_task_comments(count)'
 
 interface TaskRow {
     id: string
     number: number
+    parent_id: string | null
+    parent_number: number | null
     title: string
     details: string
     status: TaskStatus
@@ -57,7 +60,8 @@ interface TaskRow {
 const mapTask = (row: TaskRow): ClientTask => ({
     id: row.id,
     number: row.number,
-    code: taskCode(row.number),
+    code: taskCode(row.number, row.parent_number),
+    parentId: row.parent_id,
     title: row.title,
     details: row.details,
     status: row.status,
@@ -134,7 +138,11 @@ async function assertBuild(clientId: string, buildId: string | null) {
 async function assertAssignees(wanted: string[]) {
     if (!wanted.length) return
     const found = unwrap(
-        await supabaseAdmin().from('profiles').select('id').in('id', wanted).in('role', ['editor', 'admin']),
+        await supabaseAdmin()
+            .from('profiles')
+            .select('id')
+            .in('id', wanted)
+            .in('role', [...TEAM_ROLES]),
         'find the people',
     )
     if (found.length !== wanted.length) {
@@ -161,7 +169,7 @@ async function listTasks(clientId: string): Promise<ClientTask[]> {
     ).map((row) => mapTask(row as unknown as TaskRow))
 }
 
-/** Adds a task (taskId null: the client's next number, at the bottom of its column) or saves a change */
+/** Adds a task (taskId null: the next number, at the bottom of its column or of its main task) or saves a change */
 export async function saveClientTask(
     user: SessionUser,
     clientId: string,
@@ -186,6 +194,7 @@ export async function saveClientTask(
             startsOn: input.startsOn,
             dueOn: input.dueOn,
             buildId: input.buildId,
+            parentId: input.parentId,
         },
         p_assignee_ids: assigneeIds,
         p_saved_by: user.id,
@@ -262,9 +271,28 @@ export async function moveClientTask(
     return listTasks(clientId)
 }
 
-/** Deletes a task and its comments for good (audited) */
+/** Logged hours belong to the client's bucket and reports, so a task that has any (or a timer running) stays */
+async function assertNoTime(taskId: string) {
+    const db = supabaseAdmin()
+    const [entries, timers] = await Promise.all([
+        db.from('time_entries').select('id', { count: 'exact', head: true }).eq('task_id', taskId),
+        db.from('time_timers').select('user_id', { count: 'exact', head: true }).eq('task_id', taskId),
+    ])
+    check(entries, 'check the task’s hours')
+    check(timers, 'check the task’s hours')
+    if (entries.count || timers.count) {
+        throw new ConflictError(
+            entries.count
+                ? 'This task has hours logged on it, so it can’t be deleted. Move it to Done instead.'
+                : 'Someone’s timer is running on this task. Delete it once the timer is stopped or discarded.',
+            'TASK_HAS_TIME',
+        )
+    }
+}
+
+/** Deletes a task with its comments and subtasks for good (audited); refused once hours are logged on it */
 export async function deleteClientTask(user: SessionUser, clientId: string, taskId: string) {
-    const task = await loadTask(clientId, taskId)
+    const [task] = await allInOrder([loadTask(clientId, taskId), assertNoTime(taskId)])
     check(await supabaseAdmin().from('client_tasks').delete().eq('id', taskId), 'delete the task')
     // Neither throws: together, and the audit line is written before the response
     await Promise.all([
@@ -355,7 +383,7 @@ export async function deleteTaskComment(user: SessionUser, clientId: string, tas
     ])
     const comment = unwrapMaybe(found, 'find the comment')
     if (!comment) throw new NotFoundError('That comment doesn’t exist any more.', 'COMMENT_NOT_FOUND')
-    if (comment.author_id !== user.id && user.role !== 'admin') {
+    if (comment.author_id !== user.id && !isAdminRole(user.role)) {
         throw new ForbiddenError('Only the person who wrote a comment can remove it.', 'NOT_COMMENT_AUTHOR')
     }
     check(await supabaseAdmin().from('client_task_comments').delete().eq('id', commentId), 'remove the comment')

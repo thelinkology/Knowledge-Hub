@@ -40,6 +40,10 @@ interface MarkdownBodyEditorProps<T extends FieldValues> {
     initialMode?: Mode
     /** Element id of the editing surface (for labels and checklists that jump to it) */
     id?: string
+    /** Starts small and grows with the content (a field among others in a dialog) */
+    compact?: boolean
+    /** The preview shows single line breaks as typed; pass it where readers get `MarkdownContent lineBreaks` */
+    lineBreaks?: boolean
 }
 
 /** preview: what readers get (default) · visual: edit like a word processor · write: Markdown, for those who prefer it */
@@ -61,6 +65,8 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
     placeholder = 'Start writing… Use Insert to add images, videos, tip boxes and tables.',
     initialMode = 'preview',
     id: fixedId,
+    compact,
+    lineBreaks,
 }: MarkdownBodyEditorProps<T>) {
     const generatedId = useId()
     const editorId = fixedId ?? `${generatedId}-body`
@@ -190,8 +196,11 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
             <Input
                 id={editorId}
                 textArea
-                rows={fullScreen ? 28 : 18}
-                className="rounded-t-none font-mono text-sm"
+                rows={fullScreen ? 28 : compact ? undefined : 18}
+                className={classNames(
+                    'rounded-t-none font-mono text-sm',
+                    compact && !fullScreen && 'field-sizing-content min-h-40',
+                )}
                 placeholder={
                     '## A heading\n\nWrite here. Use the toolbar for formatting, images and videos —\nor paste an image straight in.'
                 }
@@ -219,7 +228,7 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
             className="min-h-40 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
         >
             {body.trim() ? (
-                <MarkdownContent>{body}</MarkdownContent>
+                <MarkdownContent lineBreaks={lineBreaks}>{body}</MarkdownContent>
             ) : (
                 <p className="text-sm text-gray-500">Nothing written yet.</p>
             )}
@@ -236,7 +245,7 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
             pendingInsert={pendingInsert}
             onInserted={clearPending}
             onUploading={(delta) => setUploading((n) => n + delta)}
-            tall={fullScreen}
+            size={fullScreen ? 'tall' : compact ? 'compact' : 'default'}
             placeholder={placeholder}
             editorId={editorId}
             ariaLabel={label}
@@ -273,8 +282,14 @@ export default function MarkdownBodyEditor<T extends FieldValues>({
             <div
                 className={classNames(
                     fullScreen &&
-                        'fixed inset-0 z-[35] flex flex-col overflow-y-auto bg-white p-4 sm:p-6 dark:bg-gray-900',
+                        'editor-full-screen fixed inset-0 z-[35] flex flex-col overflow-y-auto bg-white p-4 sm:p-6 dark:bg-gray-900',
                 )}
+                // In a dialog, Escape leaves full screen only: the dialog would close on it, losing the changes
+                onKeyDown={(e) => {
+                    if (!fullScreen || e.key !== 'Escape') return
+                    e.stopPropagation()
+                    setFullScreen(false)
+                }}
                 role={fullScreen ? 'region' : undefined}
                 aria-label={fullScreen ? `${label} (full screen)` : undefined}
             >

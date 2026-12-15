@@ -3,6 +3,8 @@ import { z } from 'zod'
 /*
  * The client task board (T-001, T-002 …): the delivery team's work for a client, in four columns. Cards are
  * dragged between columns (or moved with the card menu); editing a card changes its fields and assignees.
+ * A main task may have subtasks (one level): tasks with a `parentId`, shown in its dialog and under it on the Gantt
+ * chart, never in the columns. Time is logged on main tasks only.
  */
 
 export const TASK_STATUSES = ['todo', 'in_progress', 'in_review', 'done'] as const
@@ -55,8 +57,10 @@ export interface TaskAssignee {
 export interface ClientTask {
     id: string
     number: number
-    /** T-001 */
+    /** T-001; a subtask's is under its main task's: T-001.1 */
     code: string
+    /** The main task this is a subtask of; null = a main task */
+    parentId: string | null
     title: string
     /** Markdown */
     details: string
@@ -69,7 +73,7 @@ export interface ClientTask {
     dueOn: string | null
     buildId: string | null
     buildTag: string | null
-    /** Order within its column (0 = top) */
+    /** Order within its column (0 = top), or among its main task's subtasks */
     position: number
     assignees: TaskAssignee[]
     commentCount: number
@@ -98,6 +102,8 @@ export const SaveTaskSchema = z
         dueOn: optionalDate,
         buildId: z.string().uuid().nullable(),
         assigneeIds: z.array(z.string().uuid()).max(10, 'Assign 10 people at most').default([]),
+        /** A new task only: the main task to add it under. A saved task keeps its parent whatever this says */
+        parentId: z.string().uuid().nullable().default(null),
     })
     .refine((input) => !input.startsOn || !input.dueOn || input.startsOn <= input.dueOn, {
         message: 'Start on or before the due date',

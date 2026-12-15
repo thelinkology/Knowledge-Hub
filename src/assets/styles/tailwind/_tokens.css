@@ -37,6 +37,9 @@
     --info: #0f6cbd;
     --info-subtle: rgb(15 108 189 / 0.1);
 
+    /* Charts with two series: --primary and this (told apart by colour-blind readers, ≥ 3:1 on cards) */
+    --chart-other: #b07a12;
+
     /* Brand (the Seek mark mark, KINETIQ colours): ink, accent and the app-icon tile. Logo.tsx, others/_brand.css */
     --brand-ink: #02031c;
     --brand-accent: #8454fc;
@@ -108,6 +111,8 @@
     --warning-subtle: rgb(251 146 60 / 0.14);
     --info: #9b7bff;
     --info-subtle: rgb(118 64 255 / 0.18);
+
+    --chart-other: #c98f1f;
 
     color-scheme: dark;
 }
