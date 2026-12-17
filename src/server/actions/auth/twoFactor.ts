@@ -33,6 +33,12 @@ async function readFactors(supabase: UserSupabaseClient) {
     return { verified: data.totp[0] ?? null, all: data.all }
 }
 
+/** Counts one code attempt against the person's limits (5 per 5 minutes, 20 a day), before it's checked */
+async function limitCodeAttempts(userId: string) {
+    await enforceRateLimit('twoFactorPerUser', userId)
+    await enforceRateLimit('twoFactorPerUserDaily', userId)
+}
+
 /** Checks a code against the factor; a right code raises the session to aal2 (new session cookies) */
 async function checkCode(supabase: UserSupabaseClient, factorId: string, code: string) {
     const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code })
@@ -48,7 +54,7 @@ export async function verifySignInCode({ code }: TwoFactorCodeInput) {
     const state = await getAuthState()
     if (state.status === 'signedIn') return
     if (state.status === 'signedOut' || state.step !== 'code') throw authError('TWO_FACTOR_SESSION_MISSING')
-    await enforceRateLimit('twoFactorPerUser', state.userId)
+    await limitCodeAttempts(state.userId)
     const supabase = await createUserClient()
     const { verified } = await readFactors(supabase)
     if (!verified) throw authError('TWO_FACTOR_SESSION_MISSING')
@@ -69,7 +75,8 @@ export async function requireSetupDuringSignIn(): Promise<string> {
  * Starts adding an authenticator app: returns the QR code and key to put in the app. Nothing is on until
  * confirmTwoFactorSetup checks the first code. A set-up left unfinished earlier is cleared first.
  */
-export async function startTwoFactorSetup(): Promise<TwoFactorSetup> {
+export async function startTwoFactorSetup(enroller: Enroller): Promise<TwoFactorSetup> {
+    await enforceRateLimit('twoFactorSetupPerUser', enrollerId(enroller))
     const supabase = await createUserClient()
     const { verified, all } = await readFactors(supabase)
     if (verified) throw new ConflictError('Two-factor sign-in is already on.', 'TWO_FACTOR_ON')
@@ -88,7 +95,7 @@ export async function startTwoFactorSetup(): Promise<TwoFactorSetup> {
 
 /** Finishes the set-up: the first code from the app turns two-factor sign-in on (and this session is aal2) */
 export async function confirmTwoFactorSetup(enroller: Enroller, { factorId, code }: ConfirmTwoFactorInput) {
-    await enforceRateLimit('twoFactorPerUser', enrollerId(enroller))
+    await limitCodeAttempts(enrollerId(enroller))
     const supabase = await createUserClient()
     await checkCode(supabase, factorId, code)
     await recordAudit(enroller, 'user.two_factor_enabled', 'user', enrollerId(enroller), {
@@ -109,7 +116,7 @@ export async function turnOffTwoFactor(user: SessionUser, { code }: TwoFactorCod
                 : 'An administrator requires two-factor sign-in for your account, so it can’t be turned off. Lost your phone? Ask an administrator to reset it.',
             'TWO_FACTOR_REQUIRED',
         )
-    await enforceRateLimit('twoFactorPerUser', user.id)
+    await limitCodeAttempts(user.id)
     const supabase = await createUserClient()
     const { verified } = await readFactors(supabase)
     if (!verified) return

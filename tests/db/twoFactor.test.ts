@@ -5,7 +5,7 @@ import { asUser, createTestDb, createUser, type TestDb } from './testDb'
  * Migrations 20261217000100_two_factor and 20261217000200_two_factor_required: has_two_factor (does a
  * password-only session need the code?), the per-account requirement, and list_user_accounts' two_factor_enabled
  * and two_factor_required. Only a verified authenticator app (TOTP) counts; only the server (service role) may ask
- * or change.
+ * or change. session_profile (20261217000300): the caller’s own row only.
  */
 
 let db: TestDb
@@ -100,5 +100,105 @@ describe('list_user_accounts', () => {
         await expect(
             asUser(db, ada, () => db.query(`select * from public.list_user_accounts(null, null, null, 0, 25)`)),
         ).rejects.toThrow(/permission denied/)
+    })
+})
+
+describe('session_profile', () => {
+    type Row = {
+        id: string
+        role: string
+        client_ids: string[]
+        two_factor_enabled: boolean
+        two_factor_required: boolean
+    }
+    const sessionProfile = (userId: string) =>
+        asUser(db, userId, async () => (await db.query<Row>(`select * from public.session_profile()`)).rows)
+
+    it('returns the caller’s own profile, clients and two-factor state in one row', async () => {
+        const clientId = (
+            await db.query<{ id: string }>(
+                `insert into public.clients (name, slug) values ('Acme', 'acme') returning id`,
+            )
+        ).rows[0].id
+        await db.query(`insert into public.client_members (client_id, user_id) values ($1, $2)`, [clientId, vic])
+        const [own] = await sessionProfile(vic)
+        expect(own).toMatchObject({
+            id: vic,
+            role: 'viewer',
+            client_ids: [clientId],
+            two_factor_enabled: false,
+            two_factor_required: false,
+        })
+        const [admin] = await sessionProfile(ada)
+        expect(admin).toMatchObject({ id: ada, client_ids: [], two_factor_enabled: true })
+    })
+
+    it('says when an administrator requires it', async () => {
+        const [editor] = await sessionProfile(eve)
+        expect(editor.two_factor_required).toBe(true)
+    })
+
+    it('returns nothing without a session, and can’t be called anonymously', async () => {
+        await db.exec(`set role authenticated`)
+        try {
+            expect((await db.query(`select * from public.session_profile()`)).rows).toEqual([])
+        } finally {
+            await db.exec(`reset role`)
+        }
+        await db.exec(`set role anon`)
+        try {
+            await expect(db.query(`select * from public.session_profile()`)).rejects.toThrow(/permission denied/)
+        } finally {
+            await db.exec(`reset role`)
+        }
+    })
+})
+
+describe('two-factor sign-in in row level security (20261217000400)', () => {
+    /** Runs `fn` as the user with a JWT at `aal`, the way PostgREST passes claims */
+    const asSession = async <T>(userId: string, aal: 'aal1' | 'aal2', fn: () => Promise<T>) => {
+        await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: userId, aal })])
+        try {
+            return await asUser(db, userId, fn)
+        } finally {
+            await db.exec(`select set_config('request.jwt.claims', '', false)`)
+        }
+    }
+    const ownProfile = async () => (await db.query(`select id from public.profiles where id = auth.uid()`)).rows
+
+    it('hides everything from a password-only session of someone with an authenticator app', async () => {
+        expect(await asSession(ada, 'aal1', ownProfile)).toEqual([])
+        expect(await asSession(ada, 'aal2', ownProfile)).toEqual([{ id: ada }])
+    })
+
+    it('changes nothing for people without one', async () => {
+        expect(await asSession(vic, 'aal1', ownProfile)).toEqual([{ id: vic }])
+    })
+
+    it('still lets session_profile decide the next step from a password-only session', async () => {
+        const rows = await asSession(
+            ada,
+            'aal1',
+            async () =>
+                (
+                    await db.query<{ two_factor_enabled: boolean }>(
+                        `select two_factor_enabled from public.session_profile()`,
+                    )
+                ).rows,
+        )
+        expect(rows).toEqual([{ two_factor_enabled: true }])
+    })
+
+    it('covers every table with row level security', async () => {
+        const { rows } = await db.query<{ tablename: string }>(
+            `select t.tablename from pg_tables t
+             where t.schemaname = 'public' and t.rowsecurity
+               and not exists (
+                   select 1 from pg_policies p
+                   where p.schemaname = 'public' and p.tablename = t.tablename
+                     and p.policyname = 'two-factor sign-in passed' and p.permissive = 'RESTRICTIVE'
+               )`,
+        )
+        expect(rows.map((r) => r.tablename)).toEqual([])
     })
 })

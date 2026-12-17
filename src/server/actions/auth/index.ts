@@ -3,9 +3,9 @@ import { cache } from 'react'
 import { notFound } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { createClient } from '@supabase/supabase-js'
-import { createUserClient } from '@/server/data/supabase/server'
+import { createUserClient, type UserSupabaseClient } from '@/server/data/supabase/server'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
-import { unwrap } from '@/server/data/supabase/errors'
+import { unwrap, unwrapMaybe } from '@/server/data/supabase/errors'
 import { isTwoFactorRequired } from '@/server/security/twoFactor'
 import { isSupabaseConfigured, requireSupabaseConfig } from '@/server/data/supabase/config'
 import {
@@ -21,13 +21,14 @@ import { VIEW_AS_COOKIE, ViewAsSchema, type ViewingAs } from '@/@types/auth/View
 import { authMessages, type AuthErrorCode } from '@/configs/authMessages.config'
 import type { EmailOnlyInput, ResetPasswordInput, SignInInput } from '@/@types/auth/AuthSchema'
 import type { SignInResult } from '@/@types/auth/TwoFactor'
-import { needsFactorLookup, twoFactorStep } from '@/utils/twoFactor'
+import { twoFactorStep } from '@/utils/twoFactor'
 
 /**
  * Where the visitor stands: signed out; past the password (or email link) but with two-factor sign-in still to
  * do — the code from their authenticator app (`step: 'code'`), or setting one up because the hub requires it
- * (`step: 'setup'`: TWO_FACTOR_ENABLED, or an administrator requires it of this account); or signed in. Only `signedIn` reaches the app: pages send
- * `twoFactorRequired` to /two-factor, and every API route but the two-factor ones treats it as signed out.
+ * (`step: 'setup'`: TWO_FACTOR_ENABLED, or an administrator requires it of this account); or signed in. Only
+ * `signedIn` reaches the app: pages send `twoFactorRequired` to /two-factor, and every API route but the
+ * two-factor ones treats it as signed out.
  */
 export type AuthState =
     | { status: 'signedOut' }
@@ -37,9 +38,9 @@ export type AuthState =
 const SIGNED_OUT: AuthState = { status: 'signedOut' }
 
 /**
- * Whether the person has turned on two-factor sign-in (a verified authenticator app). Asked of the database,
- * never of the session cookie, whose user object the browser could edit. `userId` must come from a verified
- * session (claims or a sign-in Supabase just answered).
+ * Whether someone has turned on two-factor sign-in (a verified authenticator app), for a caller without their
+ * session (a personal API key). Asked of the database, never of a session cookie, whose user object the browser
+ * could edit. `userId` must come from something verified.
  */
 export async function hasTwoFactor(userId: string) {
     return unwrap(await supabaseAdmin().rpc('has_two_factor', { p_user: userId }), 'check your two-factor sign-in')
@@ -59,10 +60,27 @@ export async function isTwoFactorRequiredFor(userId: string) {
 }
 
 /**
+ * The person's own profile, clients and two-factor state, through their own session, in one round trip
+ * (`session_profile()`: auth.uid() from the JWT; nobody else's row). null = no profile. A database failure throws
+ * rather than reading as "signed out", so an outage can't loop between the sign-in page and the app.
+ */
+export async function readSessionProfile(supabase: UserSupabaseClient) {
+    return unwrapMaybe(await supabase.rpc('session_profile').maybeSingle(), 'load your account')
+}
+
+type SessionProfile = NonNullable<Awaited<ReturnType<typeof readSessionProfile>>>
+
+/** Required of this person: of everyone (TWO_FACTOR_ENABLED), or of their account by an administrator */
+export const twoFactorRequiredOf = (profile: Pick<SessionProfile, 'two_factor_required'>) =>
+    isTwoFactorRequired() || profile.two_factor_required
+
+/**
  * The visitor's sign-in state. Verifies the session token (getClaims checks the JWT signature) and reads the
  * role from the database — never from anything the browser sends. A session that has passed the code says so
  * in its token (`aal2`); a password-only one (`aal1`) is enough only for people without two-factor sign-in who
- * aren't required to use it (TWO_FACTOR_ENABLED, or their account's `two_factor_required`). Cached per request.
+ * aren't required to use it (TWO_FACTOR_ENABLED, or their account's `two_factor_required`). Whether they have an
+ * app is read on every request, so an administrator's reset applies at once, even to a session past the code.
+ * One database round trip (plus "View as" for administrators). Cached per request.
  */
 export const getAuthState = cache(async (): Promise<AuthState> => {
     if (!isSupabaseConfigured()) return SIGNED_OUT
@@ -70,25 +88,15 @@ export const getAuthState = cache(async (): Promise<AuthState> => {
     const { data: claims } = await supabase.auth.getClaims()
     const userId = claims?.claims?.sub
     if (!userId) return SIGNED_OUT
-    const passedCode = claims.claims.aal === 'aal2'
-    const requiredForAll = isTwoFactorRequired()
 
-    // Together: the profile with the person's clients (RLS lets everyone read their own memberships) and, unless
-    // it can't matter, whether they have an authenticator app (when required, even past the code: an
-    // administrator may have just reset it)
-    const [{ data: profile }, factorLookup] = await Promise.all([
-        supabase
-            .from('profiles')
-            .select('id, email, display_name, role, two_factor_required, client_members(client_id)')
-            .eq('id', userId)
-            .maybeSingle(),
-        needsFactorLookup({ passedCode, required: requiredForAll }) ? hasTwoFactor(userId) : null,
-    ])
-    if (!profile) return SIGNED_OUT
-    const required = requiredForAll || profile.two_factor_required
-    // Only someone past the code whose account alone requires it is looked up afterwards
-    const hasFactor = factorLookup ?? (needsFactorLookup({ passedCode, required }) ? await hasTwoFactor(userId) : null)
-    const step = twoFactorStep({ hasFactor, passedCode, required })
+    const profile = await readSessionProfile(supabase)
+    // The token's subject and the row must agree (session_profile reads auth.uid() from the same token)
+    if (!profile || profile.id !== userId) return SIGNED_OUT
+    const step = twoFactorStep({
+        hasFactor: profile.two_factor_enabled,
+        passedCode: claims.claims.aal === 'aal2',
+        required: twoFactorRequiredOf(profile),
+    })
     if (step !== 'none') return { status: 'twoFactorRequired', step, userId }
 
     // An administrator viewing the hub as another role: that role and those clients, read-only
@@ -96,9 +104,7 @@ export const getAuthState = cache(async (): Promise<AuthState> => {
     const role = viewingAs?.role ?? profile.role
 
     // Viewers read shared knowledge plus their own clients'; other roles read every client
-    const clientIds = hasPermission(role, 'clients.read')
-        ? null
-        : (viewingAs?.clientIds ?? profile.client_members.map((m) => m.client_id))
+    const clientIds = hasPermission(role, 'clients.read') ? null : (viewingAs?.clientIds ?? profile.client_ids)
 
     return {
         status: 'signedIn',
@@ -221,9 +227,15 @@ export const authErrorFor = (error: { name?: string; message: string; status?: n
  * What a session just made (a password, an email link: one factor) still owes: nothing, the code, or setting up
  * an authenticator app (required for everyone, or for this account)
  */
-async function stepAfterSignIn(userId: string) {
-    const [hasFactor, required] = await Promise.all([hasTwoFactor(userId), isTwoFactorRequiredFor(userId)])
-    return twoFactorStep({ hasFactor, passedCode: false, required })
+async function stepAfterSignIn(supabase: UserSupabaseClient) {
+    // The client now holds the session Supabase just made, so this reads the person who just signed in
+    const profile = await readSessionProfile(supabase)
+    if (!profile) return 'none' // No profile: getAuthState treats the session as signed out anyway
+    return twoFactorStep({
+        hasFactor: profile.two_factor_enabled,
+        passedCode: false,
+        required: twoFactorRequiredOf(profile),
+    })
 }
 
 /**
@@ -232,9 +244,9 @@ async function stepAfterSignIn(userId: string) {
  */
 export async function signIn({ login, password }: SignInInput): Promise<SignInResult> {
     const supabase = await createUserClient()
-    const { data, error } = await supabase.auth.signInWithPassword({ email: login, password })
+    const { error } = await supabase.auth.signInWithPassword({ email: login, password })
     if (error) throw authErrorFor(error)
-    return { step: await stepAfterSignIn(data.user.id) }
+    return { step: await stepAfterSignIn(supabase) }
 }
 
 /** Where email links land; `next` is where to go after the link is verified */
@@ -332,7 +344,6 @@ export async function verifyEmailLink(params: {
             : params.code
               ? await supabase.auth.exchangeCodeForSession(params.code)
               : null
-    const userId = result && !result.error ? result.data.user?.id : undefined
-    if (!userId) return { ok: false, twoFactor: false }
-    return { ok: true, twoFactor: (await stepAfterSignIn(userId)) !== 'none' }
+    if (!result || result.error || !result.data.user) return { ok: false, twoFactor: false }
+    return { ok: true, twoFactor: (await stepAfterSignIn(supabase)) !== 'none' }
 }

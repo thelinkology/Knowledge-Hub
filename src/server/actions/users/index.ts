@@ -2,9 +2,9 @@ import 'server-only'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { check, unwrap, unwrapMaybe } from '@/server/data/supabase/errors'
 import { recordAudit } from '@/server/actions/audit'
-import { hasTwoFactor, sendSignInLink } from '@/server/actions/auth'
+import { readSessionProfile, sendSignInLink, twoFactorRequiredOf } from '@/server/actions/auth'
+import { createUserClient } from '@/server/data/supabase/server'
 import { assertClientsExist } from '@/server/actions/clients'
-import { isTwoFactorRequired } from '@/server/security/twoFactor'
 import { ConflictError, DataError, NotFoundError } from '@/@types/errors'
 import { ROLES, TEAM_ROLES, type Role } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
@@ -350,22 +350,16 @@ export async function deleteUserAccount(admin: SessionUser, userId: string) {
 
 // ── The signed-in user's own profile ──────────────────────────────────────────────────────────────
 
+/** Through the person's own session (one round trip); `user` is the signed-in person it belongs to */
 export async function getMyProfile(user: SessionUser): Promise<MyProfile> {
-    const [result, twoFactorEnabled] = await Promise.all([
-        supabaseAdmin()
-            .from('profiles')
-            .select('display_name, email, role, two_factor_required')
-            .eq('id', user.id)
-            .single(),
-        hasTwoFactor(user.id),
-    ])
-    const profile = unwrap(result, 'load your profile')
+    const profile = await readSessionProfile(await createUserClient())
+    if (!profile || profile.id !== user.id) throw new NotFoundError('Your profile couldn’t be found.', 'USER_NOT_FOUND')
     return {
         displayName: profile.display_name,
         email: profile.email,
         role: profile.role,
-        twoFactorRequired: isTwoFactorRequired() || profile.two_factor_required,
-        twoFactorEnabled,
+        twoFactorRequired: twoFactorRequiredOf(profile),
+        twoFactorEnabled: profile.two_factor_enabled,
     }
 }
 

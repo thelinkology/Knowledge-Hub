@@ -13,8 +13,7 @@ import { ConfirmTwoFactorSchema } from '@/@types/auth/TwoFactor'
 /** The QR code and key to put in the app */
 export const POST = apiHandler(async (req) => {
     await enforceRateLimit('twoFactorPerIp', ipKey(req))
-    await requireSetupDuringSignIn()
-    return getJsonResponse(await startTwoFactorSetup())
+    return getJsonResponse(await startTwoFactorSetup(await requireSetupDuringSignIn()))
 })
 
 /** The first code from the app: two-factor sign-in is on and the person is signed in */

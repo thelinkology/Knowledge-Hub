@@ -140,9 +140,13 @@ Roles: `viewer` (shown as **Client**: client accounts), `editor`, `admin`, `appr
     `server/security/twoFactor.ts`; `isTwoFactorRequiredFor(user)` = either). Required + no app yet → set one up
     before going on (`/api/auth/two-factor/setup`), and it can't be turned off. Administrators reset a lost phone (`users.manage`, not your own; Supabase signs the person out
     everywhere; audited). `getAuthState()` is the one gate, deciding with `utils/twoFactor` `twoFactorStep`: a
-    session owing the code (`aal1` + a verified factor from `has_two_factor`, read from the database — never from the
-    session cookie's user object) or a set-up is `twoFactorRequired` (`step` `code` / `setup`), so `getCurrentUser` is
-    null for it, pages send it to `/two-factor`, and every API route but the two-factor ones answers 401. Email links (sign-in, password reset) are one factor: they go through `/two-factor` too.
+    session owing the code (`aal1` + a verified factor) or a set-up is `twoFactorRequired` (`step` `code` / `setup`),
+    so `getCurrentUser` is null for it, pages send it to `/two-factor`, and every API route but the two-factor ones
+    answers 401. Profile, clients, factor and requirement come from one call, `session_profile()` (the database,
+    never the session cookie's user object), on every request — so a reset applies at once. Postgres enforces it too:
+    every RLS table carries the restrictive policy "two-factor sign-in passed" (`session_meets_two_factor()`). Code
+    checks: 5 per 5 minutes and 20 a day per person, 30 per 5 minutes per device. A personal key stops working while
+    its owner is required to use two-factor sign-in but hasn't set it up. Email links (sign-in, password reset) are one factor: they go through `/two-factor` too.
     Personal API keys are separate credentials and aren't asked for a code.
 
 ---
@@ -275,7 +279,9 @@ Routes stay thin. Writes from other origins are blocked by `apiHandler` (Origin 
   `NotFoundError` 404, `ConflictError` 409, `TooManyRequestsError` 429, `ServiceUnavailableError` 503
 
 ### Database changes
-1. Add a new migration (never edit an applied one); enable RLS + read policies; `revoke … from anon, authenticated`
+1. Add a new migration (never edit an applied one); enable RLS + read policies; `revoke … from anon, authenticated`;
+   add the restrictive `"two-factor sign-in passed"` select policy (`using ((select public.session_meets_two_factor()))`,
+   see `20261217000400_two_factor_rls.sql`; a test fails without it)
 2. `npm run db:types` to regenerate `src/@types/supabase/database.types.ts`
 3. Add/extend PGlite tests in `tests/db/`
 

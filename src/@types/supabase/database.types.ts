@@ -2530,6 +2530,22 @@ export type Database = {
                     snippet: string
                 }[]
             }
+            session_meets_two_factor: {
+                Args: never
+                Returns: boolean
+            }
+            session_profile: {
+                Args: never
+                Returns: {
+                    id: string
+                    email: string
+                    display_name: string
+                    role: Database['public']['Enums']['app_role']
+                    client_ids: string[]
+                    two_factor_enabled: boolean
+                    two_factor_required: boolean
+                }[]
+            }
             start_chat_turn: {
                 Args: { p_conversation_id: string; p_owner_id: string; p_question: string }
                 Returns: string

@@ -7,7 +7,7 @@ const MIGRATIONS_DIR = join(__dirname, '..', '..', 'supabase', 'migrations')
 /**
  * The parts of Supabase the migrations rely on: the API roles, `auth.users`, `auth.mfa_factors` (two-factor
  * sign-in's authenticator apps), `auth.uid()` (which reads the JWT subject the way Supabase does, from
- * `request.jwt.claim.sub`) and the storage buckets table.
+ * `request.jwt.claim.sub`), `auth.jwt()` (the claims, from `request.jwt.claims`) and the storage buckets table.
  */
 const SUPABASE_SHIM = `
     do $$ begin
@@ -34,8 +34,12 @@ const SUPABASE_SHIM = `
     create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
+    -- As Supabase defines it: the request's JWT claims (PostgREST sets request.jwt.claims)
+    create function auth.jwt() returns jsonb language sql stable as $$
+        select coalesce(nullif(current_setting('request.jwt.claim', true), ''), nullif(current_setting('request.jwt.claims', true), ''))::jsonb
+    $$;
     grant usage on schema public, auth to anon, authenticated, service_role;
-    grant execute on function auth.uid() to anon, authenticated, service_role;
+    grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
     alter default privileges in schema public grant select on tables to anon, authenticated;
     alter default privileges in schema public grant all on tables to service_role;
     alter default privileges in schema public grant all on sequences to service_role;

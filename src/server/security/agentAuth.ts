@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { unwrapMaybe } from '@/server/data/supabase/errors'
 import { hashApiKey } from '@/server/actions/integrations'
+import { hasTwoFactor, twoFactorRequiredOf } from '@/server/actions/auth'
 import { enforceRateLimit } from '@/server/security/rateLimit'
 import { UnauthorizedError } from '@/@types/errors'
 import { hasPermission, rolePermissions } from '@/@types/auth/Roles'
@@ -27,7 +28,7 @@ export async function authenticateAgent(req: NextRequest): Promise<AgentContext>
         await supabaseAdmin()
             .from('api_keys')
             .select(
-                'id, all_clients, last_used_at, owner_id, api_key_clients(client_id), owner:profiles!api_keys_owner_id_fkey(id, email, display_name, role)',
+                'id, all_clients, last_used_at, owner_id, api_key_clients(client_id), owner:profiles!api_keys_owner_id_fkey(id, email, display_name, role, two_factor_required)',
             )
             .eq('key_hash', hashApiKey(secret))
             .is('revoked_at', null)
@@ -40,6 +41,14 @@ export async function authenticateAgent(req: NextRequest): Promise<AgentContext>
         throw new UnauthorizedError(
             'This personal key’s owner can no longer edit client workspaces, so the key doesn’t work.',
             'KEY_OWNER_NOT_EDITOR',
+        )
+    }
+    // …and, when two-factor sign-in is required of the owner, only once they've set it up: a key made before the
+    // requirement can't stand in for it (one extra lookup, only for owners it's required of)
+    if (key.owner && twoFactorRequiredOf(key.owner) && !(await hasTwoFactor(key.owner.id))) {
+        throw new UnauthorizedError(
+            'Two-factor sign-in is required for this key’s owner, who hasn’t set it up yet. Sign in to Athena, set it up, then try again.',
+            'KEY_OWNER_NEEDS_TWO_FACTOR',
         )
     }
 

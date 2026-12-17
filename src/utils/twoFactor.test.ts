@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanTwoFactorCode, groupSetupKey, isTwoFactorCode, needsFactorLookup, twoFactorStep } from './twoFactor'
+import { cleanTwoFactorCode, groupSetupKey, isTwoFactorCode, twoFactorStep } from './twoFactor'
 
 describe('cleanTwoFactorCode', () => {
     it('keeps the digits of a pasted or spaced code', () => {
@@ -38,14 +38,6 @@ describe('twoFactorStep', () => {
         // An app removed (an administrator's reset) while the session had passed a code
         expect(twoFactorStep({ hasFactor: false, passedCode: true, required: true })).toBe('setup')
         expect(twoFactorStep({ hasFactor: false, passedCode: false, required: false })).toBe('none')
-        expect(twoFactorStep({ hasFactor: null, passedCode: true, required: false })).toBe('none')
-    })
-})
-
-describe('needsFactorLookup', () => {
-    it('skips the lookup only for a session past the code on an optional hub', () => {
-        expect(needsFactorLookup({ passedCode: true, required: false })).toBe(false)
-        expect(needsFactorLookup({ passedCode: false, required: false })).toBe(true)
-        expect(needsFactorLookup({ passedCode: true, required: true })).toBe(true)
+        expect(twoFactorStep({ hasFactor: false, passedCode: true, required: false })).toBe('none')
     })
 })

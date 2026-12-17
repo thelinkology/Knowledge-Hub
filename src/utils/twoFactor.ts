@@ -20,7 +20,7 @@ export const groupSetupKey = (secret: string) =>
 /**
  * What a session still owes before it reaches the app: nothing, the code from the person's authenticator app
  * (they have one, the session hasn't passed it), or setting one up (the hub requires it for everyone and they
- * have none yet). `hasFactor` null = not looked up (only allowed when it can't change the answer).
+ * have none yet). Decided on every request from the database (`session_profile`).
  */
 export type TwoFactorStep = 'none' | 'code' | 'setup'
 
@@ -29,7 +29,7 @@ export function twoFactorStep({
     passedCode,
     required,
 }: {
-    hasFactor: boolean | null
+    hasFactor: boolean
     passedCode: boolean
     required: boolean
 }): TwoFactorStep {
@@ -37,7 +37,3 @@ export function twoFactorStep({
     if (required && !hasFactor) return 'setup'
     return 'none'
 }
-
-/** Whether the factor must be looked up to decide `twoFactorStep` */
-export const needsFactorLookup = ({ passedCode, required }: { passedCode: boolean; required: boolean }) =>
-    required || !passedCode

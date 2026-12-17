@@ -23,9 +23,16 @@ export const LIMITS = {
     emailPerIp: { max: 6, windowSeconds: 900 },
     emailPerAddress: { max: 3, windowSeconds: 900 },
     resetPerIp: { max: 10, windowSeconds: 900 },
-    /** Two-factor codes checked (signing in, turning it on or off): a 6-digit code mustn't be guessable */
+    /**
+     * Two-factor codes checked (signing in, turning it on or off). A guess hits one in ~330,000 (a code is good for
+     * about 90 seconds), so per person: 5 per 5 minutes, and 20 a day whatever the device — weeks of trying stay
+     * well under a 1 % chance. Supabase Auth limits MFA checks too.
+     */
     twoFactorPerIp: { max: 30, windowSeconds: 300 },
-    twoFactorPerUser: { max: 10, windowSeconds: 300 },
+    twoFactorPerUser: { max: 5, windowSeconds: 300 },
+    twoFactorPerUserDaily: { max: 20, windowSeconds: 86400 },
+    /** Authenticator-app set-ups started (each makes a factor in Supabase) */
+    twoFactorSetupPerUser: { max: 10, windowSeconds: 3600 },
     clientErrorsPerIp: { max: 20, windowSeconds: 60 },
     searchPerUser: { max: 120, windowSeconds: 60 },
     invitePerUser: { max: 20, windowSeconds: 3600 },
