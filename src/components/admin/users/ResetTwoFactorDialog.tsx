@@ -8,12 +8,14 @@ import type { UserAccount } from '@/@types/users/UserAccount'
 
 interface ResetTwoFactorDialogProps {
     user: UserAccount | null
+    /** The hub requires two-factor sign-in (TWO_FACTOR_ENABLED): they set up a new app at their next sign-in */
+    required: boolean
     onClose: () => void
     onReset: () => void
 }
 
 /** Removes someone's authenticator app (a lost or replaced phone), after saying what that means */
-export default function ResetTwoFactorDialog({ user, onClose, onReset }: ResetTwoFactorDialogProps) {
+export default function ResetTwoFactorDialog({ user, required, onClose, onReset }: ResetTwoFactorDialogProps) {
     const [busy, setBusy] = useState(false)
 
     const reset = async () => {
@@ -41,8 +43,9 @@ export default function ResetTwoFactorDialog({ user, onClose, onReset }: ResetTw
             loading={busy}
         >
             <p>
-                Their authenticator app is removed and they’re signed out everywhere. They can then sign in with their
-                password alone, and should turn two-factor sign-in on again from My profile.
+                {required
+                    ? 'Their authenticator app is removed and they’re signed out everywhere. At their next sign-in, after their password, they’ll be asked to set up their new phone.'
+                    : 'Their authenticator app is removed and they’re signed out everywhere. They can then sign in with their password alone, and should turn two-factor sign-in on again from My profile → Security.'}
             </p>
             <p className="mt-3">
                 Only do this once you’re sure the request really comes from them (for example, a call you made to a

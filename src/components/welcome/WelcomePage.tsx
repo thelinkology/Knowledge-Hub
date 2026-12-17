@@ -81,14 +81,9 @@ export default function WelcomePage() {
                 <div className="welcome-dots absolute inset-0" />
             </div>
 
-            <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-4 py-5 sm:px-6">
+            {/* Just the logo: the hero's Sign in button is the one way in, so it isn't offered twice */}
+            <header className="relative z-10 mx-auto flex max-w-6xl items-center px-4 py-5 sm:px-6">
                 <Logo size={36} />
-                <Link
-                    href={signInPath}
-                    className="rounded-lg px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
-                >
-                    Sign in
-                </Link>
             </header>
 
             <main id="main" className="relative z-10">

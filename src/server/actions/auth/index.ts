@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createUserClient } from '@/server/data/supabase/server'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { unwrap } from '@/server/data/supabase/errors'
-import { isTwoFactorOn } from '@/server/security/twoFactor'
+import { isTwoFactorRequired } from '@/server/security/twoFactor'
 import { isSupabaseConfigured, requireSupabaseConfig } from '@/server/data/supabase/config'
 import {
     DataError,
@@ -21,15 +21,17 @@ import { VIEW_AS_COOKIE, ViewAsSchema, type ViewingAs } from '@/@types/auth/View
 import { authMessages, type AuthErrorCode } from '@/configs/authMessages.config'
 import type { EmailOnlyInput, ResetPasswordInput, SignInInput } from '@/@types/auth/AuthSchema'
 import type { SignInResult } from '@/@types/auth/TwoFactor'
+import { needsFactorLookup, twoFactorStep } from '@/utils/twoFactor'
 
 /**
- * Where the visitor stands: signed out; past the password (or email link) but still owing the code from their
- * authenticator app (two-factor sign-in); or signed in. Only `signedIn` reaches the app: pages send
- * `twoFactorRequired` to /two-factor, and every API route treats it as signed out.
+ * Where the visitor stands: signed out; past the password (or email link) but with two-factor sign-in still to
+ * do — the code from their authenticator app (`step: 'code'`), or setting one up because the hub requires it
+ * (`step: 'setup'`, TWO_FACTOR_ENABLED); or signed in. Only `signedIn` reaches the app: pages send
+ * `twoFactorRequired` to /two-factor, and every API route but the two-factor ones treats it as signed out.
  */
 export type AuthState =
     | { status: 'signedOut' }
-    | { status: 'twoFactorRequired'; userId: string }
+    | { status: 'twoFactorRequired'; step: 'code' | 'setup'; userId: string }
     | { status: 'signedIn'; user: SessionUser }
 
 const SIGNED_OUT: AuthState = { status: 'signedOut' }
@@ -37,19 +39,17 @@ const SIGNED_OUT: AuthState = { status: 'signedOut' }
 /**
  * Whether the person has turned on two-factor sign-in (a verified authenticator app). Asked of the database,
  * never of the session cookie, whose user object the browser could edit. `userId` must come from a verified
- * session (claims or a sign-in Supabase just answered). Always false while the hub has it switched off
- * (TWO_FACTOR_ENABLED, `isTwoFactorOn`).
+ * session (claims or a sign-in Supabase just answered).
  */
 export async function hasTwoFactor(userId: string) {
-    if (!isTwoFactorOn()) return false
     return unwrap(await supabaseAdmin().rpc('has_two_factor', { p_user: userId }), 'check your two-factor sign-in')
 }
 
 /**
  * The visitor's sign-in state. Verifies the session token (getClaims checks the JWT signature) and reads the
  * role from the database — never from anything the browser sends. A session that has passed the code says so
- * in its token (`aal2`); a password-only one (`aal1`) is enough only for people without two-factor sign-in.
- * Cached per request.
+ * in its token (`aal2`); a password-only one (`aal1`) is enough only for people without two-factor sign-in, and
+ * only while the hub doesn't require it. Cached per request.
  */
 export const getAuthState = cache(async (): Promise<AuthState> => {
     if (!isSupabaseConfigured()) return SIGNED_OUT
@@ -57,20 +57,23 @@ export const getAuthState = cache(async (): Promise<AuthState> => {
     const { data: claims } = await supabase.auth.getClaims()
     const userId = claims?.claims?.sub
     if (!userId) return SIGNED_OUT
-    const passedTwoFactor = claims.claims.aal === 'aal2'
+    const passedCode = claims.claims.aal === 'aal2'
+    const required = isTwoFactorRequired()
 
-    // Together: the profile with the person's clients (RLS lets everyone read their own memberships) and, for a
-    // password-only session, whether a code is still owed
-    const [{ data: profile }, owesCode] = await Promise.all([
+    // Together: the profile with the person's clients (RLS lets everyone read their own memberships) and, unless
+    // it can't matter, whether they have an authenticator app (on a required hub, even past the code: an
+    // administrator may have just reset it)
+    const [{ data: profile }, hasFactor] = await Promise.all([
         supabase
             .from('profiles')
             .select('id, email, display_name, role, client_members(client_id)')
             .eq('id', userId)
             .maybeSingle(),
-        passedTwoFactor ? false : hasTwoFactor(userId),
+        needsFactorLookup({ passedCode, required }) ? hasTwoFactor(userId) : null,
     ])
     if (!profile) return SIGNED_OUT
-    if (owesCode) return { status: 'twoFactorRequired', userId }
+    const step = twoFactorStep({ hasFactor, passedCode, required })
+    if (step !== 'none') return { status: 'twoFactorRequired', step, userId }
 
     // An administrator viewing the hub as another role: that role and those clients, read-only
     const viewingAs = isAdminRole(profile.role) ? await readViewAs(supabase) : null
@@ -199,14 +202,22 @@ export const authErrorFor = (error: { name?: string; message: string; status?: n
 }
 
 /**
- * Signs in with email and password. For someone with two-factor sign-in the session can't reach the app yet:
- * `twoFactor` tells the page to ask for the code (POST /api/auth/two-factor).
+ * What a session just made (a password, an email link: one factor) still owes: nothing, the code, or setting up
+ * an authenticator app (required hub)
+ */
+async function stepAfterSignIn(userId: string) {
+    return twoFactorStep({ hasFactor: await hasTwoFactor(userId), passedCode: false, required: isTwoFactorRequired() })
+}
+
+/**
+ * Signs in with email and password. `step` tells the page what comes next: the app (`none`), the code from their
+ * authenticator app (`code`: POST /api/auth/two-factor), or setting one up (`setup`: /api/auth/two-factor/setup).
  */
 export async function signIn({ login, password }: SignInInput): Promise<SignInResult> {
     const supabase = await createUserClient()
     const { data, error } = await supabase.auth.signInWithPassword({ email: login, password })
     if (error) throw authErrorFor(error)
-    return { twoFactor: await hasTwoFactor(data.user.id) }
+    return { step: await stepAfterSignIn(data.user.id) }
 }
 
 /** Where email links land; `next` is where to go after the link is verified */
@@ -290,7 +301,7 @@ export type EmailLinkType = 'signup' | 'email' | 'recovery' | 'email_change' | '
  * Completes an email link and signs the person in. Our email templates send `token_hash` + `type`,
  * which works on any device (someone can sign up on a laptop and confirm on a phone). Supabase's
  * default templates send a PKCE `code`, which only works in the browser that started — both are handled.
- * `twoFactor`: the person still owes the code from their authenticator app (an email link is one factor).
+ * `twoFactor`: two-factor sign-in is still to do (the code, or setting up an app on a required hub).
  */
 export async function verifyEmailLink(params: {
     code?: string | null
@@ -306,5 +317,5 @@ export async function verifyEmailLink(params: {
               : null
     const userId = result && !result.error ? result.data.user?.id : undefined
     if (!userId) return { ok: false, twoFactor: false }
-    return { ok: true, twoFactor: await hasTwoFactor(userId) }
+    return { ok: true, twoFactor: (await stepAfterSignIn(userId)) !== 'none' }
 }

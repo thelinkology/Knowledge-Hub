@@ -93,9 +93,10 @@ function UserSearch() {
 
 /**
  * Administrators: invite people, change roles, reset two-factor sign-in and remove accounts. Every change is
- * audited. `twoFactorAvailable`: the hub has two-factor sign-in switched on (TWO_FACTOR_ENABLED).
+ * audited. `twoFactorRequired`: the hub requires two-factor sign-in for everyone (TWO_FACTOR_ENABLED), so an
+ * account without an authenticator app hasn't finished setting up.
  */
-export default function UsersClientPage({ twoFactorAvailable }: { twoFactorAvailable: boolean }) {
+export default function UsersClientPage({ twoFactorRequired }: { twoFactorRequired: boolean }) {
     usePageBreadcrumbs([{ label: 'Home', href: homePath }, { label: 'Users & roles' }])
     const { user: me } = useSession()
     const data = useUsersStore((s) => s.data)
@@ -207,7 +208,7 @@ export default function UsersClientPage({ twoFactorAvailable }: { twoFactorAvail
                                             <Th>Name</Th>
                                             <Th>Status</Th>
                                             <Th>Last signed in</Th>
-                                            {twoFactorAvailable && <Th>Two-factor</Th>}
+                                            <Th>Two-factor</Th>
                                             <Th>Role</Th>
                                             <Th>Clients</Th>
                                             <Th>
@@ -293,17 +294,21 @@ export default function UsersClientPage({ twoFactorAvailable }: { twoFactorAvail
                                                             <span className="text-gray-400">Never</span>
                                                         )}
                                                     </Td>
-                                                    {twoFactorAvailable && (
-                                                        <Td className="whitespace-nowrap">
-                                                            {account.twoFactorEnabled ? (
-                                                                <Tag className="border-transparent bg-success-subtle text-success">
-                                                                    On
+                                                    <Td className="whitespace-nowrap">
+                                                        {account.twoFactorEnabled ? (
+                                                            <Tag className="border-transparent bg-success-subtle text-success">
+                                                                On
+                                                            </Tag>
+                                                        ) : twoFactorRequired ? (
+                                                            <Tooltip title="Required here: they’ll be asked to set it up at their next sign-in">
+                                                                <Tag className="border-transparent bg-gold-subtle text-gold">
+                                                                    Not set up yet
                                                                 </Tag>
-                                                            ) : (
-                                                                <span className="text-sm text-gray-400">Off</span>
-                                                            )}
-                                                        </Td>
-                                                    )}
+                                                            </Tooltip>
+                                                        ) : (
+                                                            <span className="text-sm text-gray-400">Off</span>
+                                                        )}
+                                                    </Td>
                                                     <Td>
                                                         {isMe ? (
                                                             <Tooltip title="You can’t change your own role — ask another administrator.">
@@ -355,15 +360,31 @@ export default function UsersClientPage({ twoFactorAvailable }: { twoFactorAvail
                                                                 onClick={() => void sendSignInLink(account)}
                                                             />
                                                         </Tooltip>
-                                                        {twoFactorAvailable && account.twoFactorEnabled && !isMe && (
-                                                            <Tooltip title="Reset two-factor sign-in">
-                                                                <Button
-                                                                    size="xs"
-                                                                    variant="plain"
-                                                                    icon={<ResetTwoFactorIcon />}
-                                                                    aria-label={`Reset ${account.displayName}’s two-factor sign-in`}
-                                                                    onClick={() => setResettingTwoFactor(account)}
-                                                                />
+                                                        {/* Always shown (not on your own row), so admins know where it is; only
+                                                            usable once the person has an authenticator app to remove */}
+                                                        {!isMe && (
+                                                            <Tooltip
+                                                                title={
+                                                                    account.twoFactorEnabled
+                                                                        ? 'Reset two-factor sign-in (lost or new phone)'
+                                                                        : 'Nothing to reset: two-factor sign-in isn’t on for them'
+                                                                }
+                                                            >
+                                                                {/* The wrapper keeps the tooltip working while the button is disabled */}
+                                                                <span className="inline-block">
+                                                                    <Button
+                                                                        size="xs"
+                                                                        variant="plain"
+                                                                        icon={<ResetTwoFactorIcon />}
+                                                                        disabled={!account.twoFactorEnabled}
+                                                                        aria-label={
+                                                                            account.twoFactorEnabled
+                                                                                ? `Reset ${account.displayName}’s two-factor sign-in`
+                                                                                : `${account.displayName} has no two-factor sign-in to reset`
+                                                                        }
+                                                                        onClick={() => setResettingTwoFactor(account)}
+                                                                    />
+                                                                </span>
                                                             </Tooltip>
                                                         )}
                                                         {!isMe && (
@@ -410,6 +431,7 @@ export default function UsersClientPage({ twoFactorAvailable }: { twoFactorAvail
             {editingClients && <UserClientsDialog user={editingClients} onClose={() => setEditingClients(null)} />}
             <ResetTwoFactorDialog
                 user={resettingTwoFactor}
+                required={twoFactorRequired}
                 onClose={() => setResettingTwoFactor(null)}
                 onReset={() => {
                     setResettingTwoFactor(null)

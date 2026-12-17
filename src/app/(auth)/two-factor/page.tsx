@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import AuthLayout from '@/components/auth/AuthLayout'
 import TwoFactorSignInCard from '@/components/auth/TwoFactorSignInCard'
+import TwoFactorSetupCard from '@/components/auth/TwoFactorSetupCard'
 import SetupRequired from '@/components/shared/SetupRequired'
 import { isSupabaseConfigured } from '@/server/data/supabase/config'
 import { getAuthState } from '@/server/actions/auth'
@@ -16,9 +17,10 @@ interface TwoFactorPageProps {
 }
 
 /**
- * The sign-in's second step for people with two-factor sign-in, when they arrive here rather than from the
- * sign-in form: after an email link, or coming back to a sign-in they didn't finish. Signed out → sign in;
- * already through → on to where they were going.
+ * The sign-in's second step, when people arrive here rather than from the sign-in form (after an email link, or
+ * coming back to a sign-in they didn't finish): the code from their authenticator app, or — when the hub requires
+ * two-factor sign-in and they have none — setting one up. Signed out → sign in; already through → on to where
+ * they were going.
  */
 export default async function TwoFactorPage({ searchParams }: TwoFactorPageProps) {
     if (!isSupabaseConfigured()) return <SetupRequired />
@@ -30,7 +32,11 @@ export default async function TwoFactorPage({ searchParams }: TwoFactorPageProps
     }
     return (
         <AuthLayout>
-            <TwoFactorSignInCard returnTo={returnTo} />
+            {state.step === 'setup' ? (
+                <TwoFactorSetupCard returnTo={returnTo} />
+            ) : (
+                <TwoFactorSignInCard returnTo={returnTo} />
+            )}
         </AuthLayout>
     )
 }

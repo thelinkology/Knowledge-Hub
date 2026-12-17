@@ -13,7 +13,7 @@ import CopyField from '@/components/admin/integrations/CopyField'
 import ProductSwitcher from '@/components/instructions/ProductSwitcher'
 import { saveText } from '@/components/library/diagram/downloadDiagram'
 import { DownloadIcon } from '@/configs/icons.config'
-import { agentApiBasePath, profilePath } from '@/configs/app.config'
+import { agentApiBasePath, getProfilePath } from '@/configs/app.config'
 import { useSWRMyApiKeys } from '@/services/integrations'
 import { useProductsStore } from '@/stores/AppStores'
 import { useClaudeCodeSetupStore } from '@/stores/ClaudeCodeSetupStore'
@@ -44,7 +44,7 @@ function KeyStatus() {
         return (
             <Alert type="warning" showIcon>
                 Your keys couldn’t be checked. You need an active key from{' '}
-                <Link href={profilePath} className="underline">
+                <Link href={getProfilePath('keys')} className="underline">
                     My profile
                 </Link>{' '}
                 to work with Claude Code.
@@ -55,7 +55,7 @@ function KeyStatus() {
         return (
             <Alert type="warning" showIcon>
                 You have no active Claude Code key. Create one on{' '}
-                <Link href={profilePath} className="underline">
+                <Link href={getProfilePath('keys')} className="underline">
                     My profile
                 </Link>
                 , paste its setx lines into PowerShell, then open a new PowerShell window. Once per laptop.
@@ -67,7 +67,7 @@ function KeyStatus() {
             You have {active.length === 1 ? 'an active key' : `${active.length} active keys`} (
             {active.map((key) => key.name).join(', ')}). Each laptop needs its key’s setx lines once; the key is never
             shown here. Manage keys on{' '}
-            <Link href={profilePath} className="underline">
+            <Link href={getProfilePath('keys')} className="underline">
                 My profile
             </Link>
             .

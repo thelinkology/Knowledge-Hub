@@ -4,7 +4,7 @@ import { check, unwrap, unwrapMaybe } from '@/server/data/supabase/errors'
 import { recordAudit } from '@/server/actions/audit'
 import { hasTwoFactor, sendSignInLink } from '@/server/actions/auth'
 import { assertClientsExist } from '@/server/actions/clients'
-import { assertTwoFactorOn, isTwoFactorOn } from '@/server/security/twoFactor'
+import { isTwoFactorRequired } from '@/server/security/twoFactor'
 import { ConflictError, DataError, NotFoundError } from '@/@types/errors'
 import { ROLES, TEAM_ROLES, type Role } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
@@ -259,11 +259,11 @@ export async function sendUserSignInLink(admin: SessionUser, userId: string, ori
 
 /**
  * Resets someone's two-factor sign-in (a lost or replaced phone): removes their authenticator app, so they sign
- * in with their password alone and can set it up again on My profile. Supabase also ends all their sessions.
+ * in with their password alone and can set it up again on My profile (on a hub that requires it, they're asked to
+ * at their next sign-in). Supabase also ends all their sessions.
  * Your own is turned off on My profile instead (with a current code).
  */
 export async function resetUserTwoFactor(admin: SessionUser, userId: string) {
-    assertTwoFactorOn()
     if (userId === admin.id)
         throw new ConflictError('To turn off your own two-factor sign-in, use My profile.', 'OWN_ACCOUNT')
     const db = supabaseAdmin()
@@ -322,7 +322,7 @@ export async function getMyProfile(user: SessionUser): Promise<MyProfile> {
         displayName: profile.display_name,
         email: profile.email,
         role: profile.role,
-        twoFactorAvailable: isTwoFactorOn(),
+        twoFactorRequired: isTwoFactorRequired(),
         twoFactorEnabled,
     }
 }

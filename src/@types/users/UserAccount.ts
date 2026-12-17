@@ -87,12 +87,16 @@ export type InviteUserInput = z.infer<typeof InviteUserSchema>
 export const UpdateProfileSchema = z.object({ displayName: DisplayNameSchema })
 export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>
 
+/** My profile's tabs (the popout from the user menu, and /profile?tab=): Claude Code keys are for editors */
+export const PROFILE_TABS = ['profile', 'security', 'keys'] as const
+export type ProfileTab = (typeof PROFILE_TABS)[number]
+
 export interface MyProfile {
     displayName: string
     email: string
     role: Role
-    /** The hub has two-factor sign-in switched on (TWO_FACTOR_ENABLED), so the profile offers it */
-    twoFactorAvailable: boolean
+    /** The hub requires two-factor sign-in for everyone (TWO_FACTOR_ENABLED): it can't be turned off */
+    twoFactorRequired: boolean
     /** Two-factor sign-in is on (an authenticator app) */
     twoFactorEnabled: boolean
 }

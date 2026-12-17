@@ -1,20 +1,31 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import ViewAsDialog from '@/components/auth/ViewAsDialog'
 import Dropdown from '@/components/ui/Dropdown'
 import Tag from '@/components/ui/Tag'
 import UserAvatar from '@/components/shared/UserAvatar'
 import navigationIcon, { RolesIcon, SignOutIcon, ViewIcon } from '@/configs/icons.config'
-import { adminIntegrationsPath, profilePath, rolesPath, signOutUrl } from '@/configs/app.config'
+import { adminIntegrationsPath, rolesPath, signOutUrl } from '@/configs/app.config'
+import { useProfileDialogStore } from '@/stores/ProfileDialogStore'
 import { isAdminRole, roleLabel, roleTagClass } from '@/@types/auth/Roles'
 import useSession from '@/utils/hooks/useSession'
 
-/** The signed-in user in the header: who they are, their role, profile, "View as" (administrators) and sign out. */
+/** My profile's popout: loaded the first time it's opened, or earlier when "My profile" is hovered */
+const loadProfileDialog = () => import('@/components/profile/ProfileDialog')
+const ProfileDialog = dynamic(loadProfileDialog, { ssr: false })
+
+/**
+ * The signed-in user in the header: who they are, their role, My profile (a popout), "View as" (administrators)
+ * and sign out.
+ */
 export default function UserDropdown() {
     const { user, can } = useSession()
     const [viewAsOpen, setViewAsOpen] = useState(false)
+    const profileOpen = useProfileDialogStore((s) => s.tab !== null)
+    const openProfile = useProfileDialogStore((s) => s.open)
     if (!user) return null
     // Administrators (also while already viewing as someone)
     const canViewAs = isAdminRole(user.role) || !!user.viewingAs
@@ -50,10 +61,10 @@ export default function UserDropdown() {
                     </div>
                 </Dropdown.Item>
                 <Dropdown.Item variant="divider" />
-                <Dropdown.Item eventKey="profile" className="px-0">
-                    <Link href={profilePath} className="flex h-full w-full items-center gap-2 px-2">
+                <Dropdown.Item eventKey="profile" onClick={() => openProfile()}>
+                    <span className="flex items-center gap-2" onMouseEnter={() => void loadProfileDialog()}>
                         <span className="text-lg">{navigationIcon.users}</span> My profile
-                    </Link>
+                    </span>
                 </Dropdown.Item>
                 {can('users.manage') && (
                     <Dropdown.Item eventKey="roles" className="px-0">
@@ -86,6 +97,7 @@ export default function UserDropdown() {
                 </Dropdown.Item>
             </Dropdown>
             {viewAsOpen && <ViewAsDialog current={user.viewingAs} onClose={() => setViewAsOpen(false)} />}
+            {profileOpen && <ProfileDialog />}
         </>
     )
 }

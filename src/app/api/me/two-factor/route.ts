@@ -3,7 +3,7 @@ import { getEmptyResponse, getJsonResponse } from '@/server/utils/response'
 import { confirmTwoFactorSetup, startTwoFactorSetup, turnOffTwoFactor } from '@/server/actions/auth/twoFactor'
 import { ConfirmTwoFactorSchema, TwoFactorCodeInputSchema } from '@/@types/auth/TwoFactor'
 
-/* Your own two-factor sign-in (every role, on My profile) */
+/* Your own two-factor sign-in (every role, My profile → Security) */
 
 /** Starts adding an authenticator app: the QR code and key to put in it */
 export const POST = apiAuthHandler(null, async () => getJsonResponse(await startTwoFactorSetup()))

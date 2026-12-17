@@ -1,7 +1,7 @@
 import type { ViewAsInput } from '@/@types/auth/ViewAs'
 import api from '@/services/api'
 import type { EmailOnlyInput, ResetPasswordInput, SignInInput, SignInLinkInput } from '@/@types/auth/AuthSchema'
-import type { SignInResult, TwoFactorCodeInput } from '@/@types/auth/TwoFactor'
+import type { ConfirmTwoFactorInput, SignInResult, TwoFactorCodeInput, TwoFactorSetup } from '@/@types/auth/TwoFactor'
 
 /* Small services that don't warrant their own folder: auth. */
 
@@ -11,6 +11,14 @@ export const apiSignIn = (input: SignInInput) =>
 /** The sign-in's second step: the code from the authenticator app */
 export const apiVerifyTwoFactor = (input: TwoFactorCodeInput) =>
     api.fetchJson<void>({ method: 'post', url: '/auth/two-factor', data: input })
+
+/** Setting up an authenticator app during sign-in (the hub requires two-factor sign-in): the QR code and key */
+export const apiStartSignInTwoFactorSetup = () =>
+    api.fetchJson<TwoFactorSetup>({ method: 'post', url: '/auth/two-factor/setup' })
+
+/** …and the first code from the app, which finishes signing in */
+export const apiConfirmSignInTwoFactorSetup = (input: ConfirmTwoFactorInput) =>
+    api.fetchJson<void>({ method: 'put', url: '/auth/two-factor/setup', data: input })
 
 export const apiResendConfirmation = (input: EmailOnlyInput) =>
     api.fetchJson<void>({ method: 'post', url: '/auth/resend', data: input })

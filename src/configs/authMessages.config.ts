@@ -63,6 +63,14 @@ export const authMessages = {
             'Lost your phone or changed apps? Ask an administrator to reset your two-factor sign-in, then sign in with your password and set it up again.',
         switchAccount: 'Sign in as someone else',
     },
+    /** Setting up an authenticator app during sign-in, when the hub requires two-factor sign-in for everyone */
+    twoFactorSetup: {
+        title: 'Set up two-factor sign-in',
+        subtitle:
+            'Athena asks everyone for a code from an authenticator app as well as their password. It takes a minute, once.',
+        start: 'Show my QR code',
+        submit: 'Turn on and continue',
+    },
     /**
      * The page every email link opens. The link only signs in when the person presses the button: mail
      * scanners (e.g. Microsoft Defender Safe Links) open links before the person does and would otherwise

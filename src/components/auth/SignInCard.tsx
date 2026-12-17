@@ -11,6 +11,7 @@ import { Form, FormItem } from '@/components/ui/Form'
 import PasswordInput from './PasswordInput'
 import CheckEmailPanel from './CheckEmailPanel'
 import TwoFactorSignInCard from './TwoFactorSignInCard'
+import TwoFactorSetupCard from './TwoFactorSetupCard'
 import { EmailIcon, SignInIcon } from '@/configs/icons.config'
 import { forgotPasswordPath, homePath } from '@/configs/app.config'
 import { authMessages } from '@/configs/authMessages.config'
@@ -18,6 +19,7 @@ import { apiSendSignInLink, apiSignIn } from '@/services/misc'
 import { EmailSchema, SignInSchema, type SignInInput } from '@/@types/auth/AuthSchema'
 import { getErrorCode, tryGetErrorMessage } from '@/utils/errors'
 import { safeReturnPath } from '@/utils/returnTo'
+import type { TwoFactorStep } from '@/utils/twoFactor'
 
 export type SignInNotice = keyof typeof authMessages.notices
 
@@ -43,8 +45,8 @@ export default function SignInCard({ returnTo, notice }: SignInCardProps) {
     const [resendFor, setResendFor] = useState<string | null>(null)
     const [linkSentTo, setLinkSentTo] = useState<string | null>(null)
     const [sendingLink, setSendingLink] = useState(false)
-    /** The password was right; the code from their authenticator app comes next */
-    const [needsCode, setNeedsCode] = useState(false)
+    /** The password was right; the code from their authenticator app (or setting one up) comes next */
+    const [twoFactorStep, setTwoFactorStep] = useState<TwoFactorStep>('none')
     const form = useForm<SignInInput>({
         resolver: zodResolver(SignInSchema),
         defaultValues: { login: '', password: '' },
@@ -82,9 +84,9 @@ export default function SignInCard({ returnTo, notice }: SignInCardProps) {
     const onValid = async (input: SignInInput) => {
         setError(null)
         try {
-            const { twoFactor } = await apiSignIn(input)
-            if (twoFactor) {
-                setNeedsCode(true)
+            const { step } = await apiSignIn(input)
+            if (step !== 'none') {
+                setTwoFactorStep(step)
                 return
             }
             // Full navigation so the server renders the app with the new session cookie
@@ -95,7 +97,8 @@ export default function SignInCard({ returnTo, notice }: SignInCardProps) {
     }
 
     if (resendFor) return <CheckEmailPanel email={resendFor} />
-    if (needsCode) return <TwoFactorSignInCard returnTo={returnTo} />
+    if (twoFactorStep === 'code') return <TwoFactorSignInCard returnTo={returnTo} />
+    if (twoFactorStep === 'setup') return <TwoFactorSetupCard returnTo={returnTo} />
 
     return (
         <>

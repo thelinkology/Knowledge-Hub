@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanTwoFactorCode, groupSetupKey, isTwoFactorCode } from './twoFactor'
+import { cleanTwoFactorCode, groupSetupKey, isTwoFactorCode, needsFactorLookup, twoFactorStep } from './twoFactor'
 
 describe('cleanTwoFactorCode', () => {
     it('keeps the digits of a pasted or spaced code', () => {
@@ -23,5 +23,29 @@ describe('groupSetupKey', () => {
         expect(groupSetupKey('ABCDEFGHIJKLMN')).toBe('ABCD EFGH IJKL MN')
         expect(groupSetupKey('ABCD EFGH')).toBe('ABCD EFGH')
         expect(groupSetupKey('')).toBe('')
+    })
+})
+
+describe('twoFactorStep', () => {
+    it('asks for the code when there is an app and the session hasn’t passed it', () => {
+        expect(twoFactorStep({ hasFactor: true, passedCode: false, required: false })).toBe('code')
+        expect(twoFactorStep({ hasFactor: true, passedCode: false, required: true })).toBe('code')
+        expect(twoFactorStep({ hasFactor: true, passedCode: true, required: true })).toBe('none')
+    })
+
+    it('asks for a set-up only when the hub requires it', () => {
+        expect(twoFactorStep({ hasFactor: false, passedCode: false, required: true })).toBe('setup')
+        // An app removed (an administrator's reset) while the session had passed a code
+        expect(twoFactorStep({ hasFactor: false, passedCode: true, required: true })).toBe('setup')
+        expect(twoFactorStep({ hasFactor: false, passedCode: false, required: false })).toBe('none')
+        expect(twoFactorStep({ hasFactor: null, passedCode: true, required: false })).toBe('none')
+    })
+})
+
+describe('needsFactorLookup', () => {
+    it('skips the lookup only for a session past the code on an optional hub', () => {
+        expect(needsFactorLookup({ passedCode: true, required: false })).toBe(false)
+        expect(needsFactorLookup({ passedCode: false, required: false })).toBe(true)
+        expect(needsFactorLookup({ passedCode: true, required: true })).toBe(true)
     })
 })

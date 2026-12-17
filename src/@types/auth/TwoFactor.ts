@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { authMessages } from '@/configs/authMessages.config'
-import { cleanTwoFactorCode, isTwoFactorCode } from '@/utils/twoFactor'
+import { cleanTwoFactorCode, isTwoFactorCode, type TwoFactorStep } from '@/utils/twoFactor'
 
 /** A 6-digit code from an authenticator app; spaces and dashes people type are dropped */
 export const TwoFactorCodeSchema = z
@@ -28,7 +28,10 @@ export interface TwoFactorSetup {
     secret: string
 }
 
-/** POST /api/auth/sign-in: whether the password was enough, or the code comes next */
+/**
+ * POST /api/auth/sign-in: what comes after the password — the app (`none`), the code from the authenticator app
+ * (`code`), or setting one up because the hub requires two-factor sign-in (`setup`)
+ */
 export interface SignInResult {
-    twoFactor: boolean
+    step: TwoFactorStep
 }

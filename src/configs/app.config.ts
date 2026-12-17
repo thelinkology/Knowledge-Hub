@@ -20,6 +20,9 @@ export const signOutUrl = '/api/auth/sign-out'
 // ── Portal ──
 export const homePath = '/'
 export const profilePath = '/profile'
+/** My profile as a page, on one tab (the user menu opens it as a popout instead) */
+export const getProfilePath = (tab: 'profile' | 'security' | 'keys') =>
+    tab === 'profile' ? profilePath : `${profilePath}?tab=${tab}`
 
 // Knowledge (Microsoft Learn-style browse → collection → article)
 export const knowledgePath = '/knowledge'

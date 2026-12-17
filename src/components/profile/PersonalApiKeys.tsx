@@ -5,7 +5,6 @@ import { Controller, FormProvider, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import Alert from '@/components/ui/Alert'
 import Button from '@/components/ui/Button'
-import Card from '@/components/ui/Card'
 import Input from '@/components/ui/Input'
 import Tag from '@/components/ui/Tag'
 import { Form, FormItem } from '@/components/ui/Form'
@@ -163,7 +162,7 @@ function KeyRow({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke: (apiKey: ApiKe
  * Editors and administrators: personal API keys for Claude Code. A key acts as you on client workspaces
  * (instructions, builds, files, decisions) through /api/v1/clients/{client}/…; it's shown once.
  */
-export default function PersonalApiKeysCard() {
+export default function PersonalApiKeys() {
     const { data: keys, error, isLoading, mutate } = useSWRMyApiKeys()
     const [creating, setCreating] = useState(false)
     const [revoking, setRevoking] = useState<ApiKey | null>(null)
@@ -185,17 +184,15 @@ export default function PersonalApiKeysCard() {
     }
 
     return (
-        <Card
-            className="mt-6 max-w-2xl"
-            header={{
-                content: <h5 className="m-0">Claude Code keys</h5>,
-                extra: (
-                    <Button size="sm" variant="solid" icon={<AddIcon />} onClick={() => setCreating(true)}>
-                        Create key
-                    </Button>
-                ),
-            }}
-        >
+        <section aria-labelledby="claude-code-keys-title">
+            <div className="mb-3 flex items-center justify-between gap-3">
+                <h5 id="claude-code-keys-title" className="m-0">
+                    Claude Code keys
+                </h5>
+                <Button size="sm" variant="solid" icon={<AddIcon />} onClick={() => setCreating(true)}>
+                    Create key
+                </Button>
+            </div>
             <p className="mb-2 text-sm text-gray-600 dark:text-gray-300">
                 A personal key lets Claude Code work in client workspaces as you: read the instructions and decision
                 log, start builds, upload files and record decisions. The same checks as the web pages apply (no
@@ -230,6 +227,6 @@ export default function PersonalApiKeysCard() {
             >
                 <p>Claude Code using this key is refused from its next request. This can’t be undone.</p>
             </ConfirmDialog>
-        </Card>
+        </section>
     )
 }
