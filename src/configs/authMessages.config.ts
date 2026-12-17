@@ -53,6 +53,16 @@ export const authMessages = {
         noSession: 'This reset link has expired or was already used. Ask for a new one — it only takes a moment.',
         requestNew: 'Send me a new link',
     },
+    /** The sign-in's second step, for people who turned on two-factor sign-in (My profile) */
+    twoFactor: {
+        title: 'Enter your code',
+        subtitle: 'Open your authenticator app and type the 6-digit code it shows for Athena.',
+        codeLabel: '6-digit code',
+        submit: 'Verify',
+        lostDevice:
+            'Lost your phone or changed apps? Ask an administrator to reset your two-factor sign-in, then sign in with your password and set it up again.',
+        switchAccount: 'Sign in as someone else',
+    },
     /**
      * The page every email link opens. The link only signs in when the person presses the button: mail
      * scanners (e.g. Microsoft Defender Safe Links) open links before the person does and would otherwise
@@ -106,6 +116,12 @@ export const authMessages = {
         RESET_SESSION_MISSING: 'Your reset link has expired. Ask for a new one.',
         EMAIL_NOT_SENT:
             'We couldn’t send the confirmation email to that address. Ask an administrator to add your account.',
+        INVALID_TWO_FACTOR_CODE:
+            'That code didn’t work. Codes change every 30 seconds: type the one your app shows now, and check your phone’s clock is set automatically.',
+        TWO_FACTOR_SESSION_MISSING: 'Your sign-in timed out. Sign in again with your password.',
+        TWO_FACTOR_REQUIRED: 'Enter the code from your authenticator app first, then try again.',
+        TWO_FACTOR_NOT_AVAILABLE:
+            'Two-factor sign-in isn’t switched on for this hub. Ask an administrator to enable TOTP in Supabase (Authentication → Multi-Factor).',
     },
     validation: {
         email: 'Enter an email address, like name@company.com',
@@ -117,6 +133,7 @@ export const authMessages = {
         displayName: 'Tell us your name',
         displayNameLength: 'Keep it under 60 characters',
         displayNameChars: 'Names can’t include < or >',
+        twoFactorCode: 'Enter the 6 digits from your authenticator app',
     },
 } as const
 

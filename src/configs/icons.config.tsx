@@ -120,7 +120,9 @@ import {
     TbPlayerStopFilled,
     TbSeparatorHorizontal,
     TbServer2,
+    TbShieldCheck,
     TbShieldLock,
+    TbShieldX,
     TbSitemap,
     TbSparkles,
     TbStar,
@@ -213,6 +215,8 @@ export const ApproveIcon = TbCircleCheck
 export const WarningIcon = TbAlertTriangle
 export const InfoIcon = TbInfoCircle
 export const LockedIcon = TbLock
+export const TwoFactorIcon = TbShieldCheck
+export const ResetTwoFactorIcon = TbShieldX
 export const ClockIcon = TbClock
 export const TimerIcon = TbStopwatch
 export const CalendarIcon = TbCalendar

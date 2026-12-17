@@ -1,11 +1,16 @@
 import type { ViewAsInput } from '@/@types/auth/ViewAs'
 import api from '@/services/api'
 import type { EmailOnlyInput, ResetPasswordInput, SignInInput, SignInLinkInput } from '@/@types/auth/AuthSchema'
+import type { SignInResult, TwoFactorCodeInput } from '@/@types/auth/TwoFactor'
 
 /* Small services that don't warrant their own folder: auth. */
 
 export const apiSignIn = (input: SignInInput) =>
-    api.fetchJson<void>({ method: 'post', url: '/auth/sign-in', data: input })
+    api.fetchJson<SignInResult>({ method: 'post', url: '/auth/sign-in', data: input })
+
+/** The sign-in's second step: the code from the authenticator app */
+export const apiVerifyTwoFactor = (input: TwoFactorCodeInput) =>
+    api.fetchJson<void>({ method: 'post', url: '/auth/two-factor', data: input })
 
 export const apiResendConfirmation = (input: EmailOnlyInput) =>
     api.fetchJson<void>({ method: 'post', url: '/auth/resend', data: input })

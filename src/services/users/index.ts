@@ -13,6 +13,7 @@ import type {
     UsersQuery,
 } from '@/@types/users/UserAccount'
 import type { AuditEvent, AuditQuery } from '@/@types/audit/AuditEvent'
+import type { ConfirmTwoFactorInput, TwoFactorCodeInput, TwoFactorSetup } from '@/@types/auth/TwoFactor'
 
 // ── The signed-in user's profile ──
 
@@ -21,6 +22,21 @@ export const apiGetProfile = () => api.fetchJson<MyProfile>({ method: 'get', url
 export const useSWRProfile = (config?: SWRConfiguration<MyProfile>) => useSWR(profileUrl, apiGetProfile, config)
 export const apiUpdateProfile = (input: UpdateProfileInput) =>
     api.fetchJson<MyProfile>({ method: 'patch', url: profileUrl, data: input })
+
+// ── Your own two-factor sign-in ──
+
+const myTwoFactorUrl = '/me/two-factor'
+
+/** Starts adding an authenticator app: the QR code and key to put in it */
+export const apiStartTwoFactorSetup = () => api.fetchJson<TwoFactorSetup>({ method: 'post', url: myTwoFactorUrl })
+
+/** Finishes the set-up with the first code the app shows */
+export const apiConfirmTwoFactorSetup = (input: ConfirmTwoFactorInput) =>
+    api.fetchJson<void>({ method: 'put', url: myTwoFactorUrl, data: input })
+
+/** Turns it off, with a current code */
+export const apiTurnOffTwoFactor = (input: TwoFactorCodeInput) =>
+    api.fetchJson<void>({ method: 'delete', url: myTwoFactorUrl, data: input })
 
 // ── Administration ──
 
@@ -65,6 +81,10 @@ export const apiSetUserClients = (userId: string, input: SetUserClientsInput) =>
 
 export const apiSendUserSignInLink = (userId: string) =>
     api.fetchJson<{ email: string }>({ method: 'post', url: `/admin/users/${userId}/sign-in-link` })
+
+/** Removes someone's authenticator app (a lost phone): they sign in with their password and set it up again */
+export const apiResetUserTwoFactor = (userId: string) =>
+    api.fetchJson<void>({ method: 'delete', url: `/admin/users/${userId}/two-factor` })
 
 export const apiDeleteUser = (userId: string) =>
     api.fetchJson<void>({ method: 'delete', url: `/admin/users/${userId}` })

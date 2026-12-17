@@ -13,6 +13,8 @@ export interface UserAccount {
     /** null = never signed in */
     lastSignInAt: Date | null
     status: AccountStatus
+    /** Signs in with a code from an authenticator app as well as their password */
+    twoFactorEnabled: boolean
 }
 
 /** active: has signed in at least once · invited: the account exists but its owner never signed in */
@@ -89,4 +91,8 @@ export interface MyProfile {
     displayName: string
     email: string
     role: Role
+    /** The hub has two-factor sign-in switched on (TWO_FACTOR_ENABLED), so the profile offers it */
+    twoFactorAvailable: boolean
+    /** Two-factor sign-in is on (an authenticator app) */
+    twoFactorEnabled: boolean
 }

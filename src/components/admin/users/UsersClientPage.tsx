@@ -17,9 +17,18 @@ import UserAvatar from '@/components/shared/UserAvatar'
 import ChangeRoleDialog from './ChangeRoleDialog'
 import DeleteAccountDialog from './DeleteAccountDialog'
 import InviteUserDialog from './InviteUserDialog'
+import ResetTwoFactorDialog from './ResetTwoFactorDialog'
 import UserClientsDialog from './UserClientsDialog'
 import RoleCards from './RoleCards'
-import { AddUserIcon, DeleteIcon, EditIcon, EmailIcon, PeopleIcon, SearchIcon } from '@/configs/icons.config'
+import {
+    AddUserIcon,
+    DeleteIcon,
+    EditIcon,
+    EmailIcon,
+    PeopleIcon,
+    ResetTwoFactorIcon,
+    SearchIcon,
+} from '@/configs/icons.config'
 import { toastError, toastSuccess } from '@/components/ui/toast/toast'
 import { apiSendUserSignInLink } from '@/services/users'
 import { tryGetErrorMessage } from '@/utils/errors'
@@ -82,8 +91,11 @@ function UserSearch() {
     )
 }
 
-/** Administrators: invite people, change roles and remove accounts. Every change is audited. */
-export default function UsersClientPage() {
+/**
+ * Administrators: invite people, change roles, reset two-factor sign-in and remove accounts. Every change is
+ * audited. `twoFactorAvailable`: the hub has two-factor sign-in switched on (TWO_FACTOR_ENABLED).
+ */
+export default function UsersClientPage({ twoFactorAvailable }: { twoFactorAvailable: boolean }) {
     usePageBreadcrumbs([{ label: 'Home', href: homePath }, { label: 'Users & roles' }])
     const { user: me } = useSession()
     const data = useUsersStore((s) => s.data)
@@ -97,6 +109,7 @@ export default function UsersClientPage() {
     const [roleChange, setRoleChange] = useState<{ user: UserAccount; role: Role } | null>(null)
     const [deleting, setDeleting] = useState<UserAccount | null>(null)
     const [editingClients, setEditingClients] = useState<UserAccount | null>(null)
+    const [resettingTwoFactor, setResettingTwoFactor] = useState<UserAccount | null>(null)
     /** The account a sign-in link is being emailed to */
     const [sendingLinkTo, setSendingLinkTo] = useState<string | null>(null)
 
@@ -194,6 +207,7 @@ export default function UsersClientPage() {
                                             <Th>Name</Th>
                                             <Th>Status</Th>
                                             <Th>Last signed in</Th>
+                                            {twoFactorAvailable && <Th>Two-factor</Th>}
                                             <Th>Role</Th>
                                             <Th>Clients</Th>
                                             <Th>
@@ -279,6 +293,17 @@ export default function UsersClientPage() {
                                                             <span className="text-gray-400">Never</span>
                                                         )}
                                                     </Td>
+                                                    {twoFactorAvailable && (
+                                                        <Td className="whitespace-nowrap">
+                                                            {account.twoFactorEnabled ? (
+                                                                <Tag className="border-transparent bg-success-subtle text-success">
+                                                                    On
+                                                                </Tag>
+                                                            ) : (
+                                                                <span className="text-sm text-gray-400">Off</span>
+                                                            )}
+                                                        </Td>
+                                                    )}
                                                     <Td>
                                                         {isMe ? (
                                                             <Tooltip title="You can’t change your own role — ask another administrator.">
@@ -330,6 +355,17 @@ export default function UsersClientPage() {
                                                                 onClick={() => void sendSignInLink(account)}
                                                             />
                                                         </Tooltip>
+                                                        {twoFactorAvailable && account.twoFactorEnabled && !isMe && (
+                                                            <Tooltip title="Reset two-factor sign-in">
+                                                                <Button
+                                                                    size="xs"
+                                                                    variant="plain"
+                                                                    icon={<ResetTwoFactorIcon />}
+                                                                    aria-label={`Reset ${account.displayName}’s two-factor sign-in`}
+                                                                    onClick={() => setResettingTwoFactor(account)}
+                                                                />
+                                                            </Tooltip>
+                                                        )}
                                                         {!isMe && (
                                                             <Tooltip title="Delete account">
                                                                 <Button
@@ -372,6 +408,14 @@ export default function UsersClientPage() {
             />
             {inviting && <InviteUserDialog onClose={() => setInviting(false)} />}
             {editingClients && <UserClientsDialog user={editingClients} onClose={() => setEditingClients(null)} />}
+            <ResetTwoFactorDialog
+                user={resettingTwoFactor}
+                onClose={() => setResettingTwoFactor(null)}
+                onReset={() => {
+                    setResettingTwoFactor(null)
+                    void refresh()
+                }}
+            />
             <DeleteAccountDialog
                 user={deleting}
                 onClose={() => setDeleting(null)}

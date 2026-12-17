@@ -23,6 +23,9 @@ export const LIMITS = {
     emailPerIp: { max: 6, windowSeconds: 900 },
     emailPerAddress: { max: 3, windowSeconds: 900 },
     resetPerIp: { max: 10, windowSeconds: 900 },
+    /** Two-factor codes checked (signing in, turning it on or off): a 6-digit code mustn't be guessable */
+    twoFactorPerIp: { max: 30, windowSeconds: 300 },
+    twoFactorPerUser: { max: 10, windowSeconds: 300 },
     clientErrorsPerIp: { max: 20, windowSeconds: 60 },
     searchPerUser: { max: 120, windowSeconds: 60 },
     invitePerUser: { max: 20, windowSeconds: 3600 },

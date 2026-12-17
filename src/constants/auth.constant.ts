@@ -8,7 +8,15 @@ export const RETURN_TO_URL_KEY = 'returnTo'
 export const RETURN_TO_COOKIE = 'kh_return_to'
 
 /** Pages reachable without signing in (the proxy lets these through) */
-export const PUBLIC_PATHS = ['/login', '/welcome', '/forgot-password', '/reset-password', '/privacy', '/auth']
+export const PUBLIC_PATHS = [
+    '/login',
+    '/two-factor',
+    '/welcome',
+    '/forgot-password',
+    '/reset-password',
+    '/privacy',
+    '/auth',
+]
 
 /** Usernames: 3–32 lower-case letters, digits, dots, dashes or underscores, starting with a letter or digit */
 export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/

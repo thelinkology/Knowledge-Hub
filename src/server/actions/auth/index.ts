@@ -4,6 +4,9 @@ import { notFound } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { createClient } from '@supabase/supabase-js'
 import { createUserClient } from '@/server/data/supabase/server'
+import { supabaseAdmin } from '@/server/data/supabase/admin'
+import { unwrap } from '@/server/data/supabase/errors'
+import { isTwoFactorOn } from '@/server/security/twoFactor'
 import { isSupabaseConfigured, requireSupabaseConfig } from '@/server/data/supabase/config'
 import {
     DataError,
@@ -17,25 +20,57 @@ import type { SessionUser } from '@/@types/auth/SessionUser'
 import { VIEW_AS_COOKIE, ViewAsSchema, type ViewingAs } from '@/@types/auth/ViewAs'
 import { authMessages, type AuthErrorCode } from '@/configs/authMessages.config'
 import type { EmailOnlyInput, ResetPasswordInput, SignInInput } from '@/@types/auth/AuthSchema'
+import type { SignInResult } from '@/@types/auth/TwoFactor'
 
 /**
- * The signed-in user, or null. Verifies the session token (getClaims checks the JWT signature) and
- * reads the role from the database — never from anything the browser sends. Cached per request.
+ * Where the visitor stands: signed out; past the password (or email link) but still owing the code from their
+ * authenticator app (two-factor sign-in); or signed in. Only `signedIn` reaches the app: pages send
+ * `twoFactorRequired` to /two-factor, and every API route treats it as signed out.
  */
-export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
-    if (!isSupabaseConfigured()) return null
+export type AuthState =
+    | { status: 'signedOut' }
+    | { status: 'twoFactorRequired'; userId: string }
+    | { status: 'signedIn'; user: SessionUser }
+
+const SIGNED_OUT: AuthState = { status: 'signedOut' }
+
+/**
+ * Whether the person has turned on two-factor sign-in (a verified authenticator app). Asked of the database,
+ * never of the session cookie, whose user object the browser could edit. `userId` must come from a verified
+ * session (claims or a sign-in Supabase just answered). Always false while the hub has it switched off
+ * (TWO_FACTOR_ENABLED, `isTwoFactorOn`).
+ */
+export async function hasTwoFactor(userId: string) {
+    if (!isTwoFactorOn()) return false
+    return unwrap(await supabaseAdmin().rpc('has_two_factor', { p_user: userId }), 'check your two-factor sign-in')
+}
+
+/**
+ * The visitor's sign-in state. Verifies the session token (getClaims checks the JWT signature) and reads the
+ * role from the database — never from anything the browser sends. A session that has passed the code says so
+ * in its token (`aal2`); a password-only one (`aal1`) is enough only for people without two-factor sign-in.
+ * Cached per request.
+ */
+export const getAuthState = cache(async (): Promise<AuthState> => {
+    if (!isSupabaseConfigured()) return SIGNED_OUT
     const supabase = await createUserClient()
     const { data: claims } = await supabase.auth.getClaims()
     const userId = claims?.claims?.sub
-    if (!userId) return null
+    if (!userId) return SIGNED_OUT
+    const passedTwoFactor = claims.claims.aal === 'aal2'
 
-    // One round trip: the profile and the person's clients (RLS lets everyone read their own memberships)
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('id, email, display_name, role, client_members(client_id)')
-        .eq('id', userId)
-        .maybeSingle()
-    if (!profile) return null
+    // Together: the profile with the person's clients (RLS lets everyone read their own memberships) and, for a
+    // password-only session, whether a code is still owed
+    const [{ data: profile }, owesCode] = await Promise.all([
+        supabase
+            .from('profiles')
+            .select('id, email, display_name, role, client_members(client_id)')
+            .eq('id', userId)
+            .maybeSingle(),
+        passedTwoFactor ? false : hasTwoFactor(userId),
+    ])
+    if (!profile) return SIGNED_OUT
+    if (owesCode) return { status: 'twoFactorRequired', userId }
 
     // An administrator viewing the hub as another role: that role and those clients, read-only
     const viewingAs = isAdminRole(profile.role) ? await readViewAs(supabase) : null
@@ -47,14 +82,23 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
         : (viewingAs?.clientIds ?? profile.client_members.map((m) => m.client_id))
 
     return {
-        id: profile.id,
-        email: profile.email,
-        name: profile.display_name,
-        role,
-        permissions: [...rolePermissions[role]],
-        clientIds,
-        ...(viewingAs ? { viewingAs } : {}),
+        status: 'signedIn',
+        user: {
+            id: profile.id,
+            email: profile.email,
+            name: profile.display_name,
+            role,
+            permissions: [...rolePermissions[role]],
+            clientIds,
+            ...(viewingAs ? { viewingAs } : {}),
+        },
     }
+})
+
+/** The signed-in user, or null (also while a two-factor code is still owed). Cached per request. */
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+    const state = await getAuthState()
+    return state.status === 'signedIn' ? state.user : null
 })
 
 /**
@@ -102,9 +146,10 @@ export async function requirePagePermission(permission: Permission): Promise<Ses
 // ── Sign in / up / out ────────────────────────────────────────────────────────────────────────────
 // Every message comes from configs/authMessages.config.ts so the wording lives in one place.
 
-const authError = (code: AuthErrorCode, Kind: typeof DataError = DataError) => new Kind(authMessages.errors[code], code)
+export const authError = (code: AuthErrorCode, Kind: typeof DataError = DataError) =>
+    new Kind(authMessages.errors[code], code)
 
-const authErrorFor = (error: { name?: string; message: string; status?: number; code?: string }) => {
+export const authErrorFor = (error: { name?: string; message: string; status?: number; code?: string }) => {
     if (error.name === 'AuthRetryableFetchError' || error.status === 0) {
         return new ServiceUnavailableError(authMessages.errors.AUTH_UNAVAILABLE, 'AUTH_UNAVAILABLE')
     }
@@ -133,6 +178,19 @@ const authErrorFor = (error: { name?: string; message: string; status?: number; 
         case 'email_address_not_authorized':
             console.error('[auth] email not sent: set up custom SMTP in Supabase (Authentication → Emails)')
             return authError('EMAIL_NOT_SENT')
+        // Two-factor sign-in (Supabase Auth MFA)
+        case 'mfa_verification_failed':
+        case 'mfa_challenge_expired':
+        case 'mfa_verification_rejected':
+            return authError('INVALID_TWO_FACTOR_CODE')
+        case 'insufficient_aal':
+            return authError('TWO_FACTOR_REQUIRED')
+        case 'mfa_factor_not_found':
+            return authError('TWO_FACTOR_SESSION_MISSING')
+        case 'mfa_totp_enroll_not_enabled':
+        case 'mfa_totp_verify_not_enabled':
+            console.error('[auth] two-factor sign-in: enable TOTP in Supabase (Authentication → Multi-Factor)')
+            return authError('TWO_FACTOR_NOT_AVAILABLE')
     }
     if (/already registered/i.test(error.message)) return authError('ACCOUNT_EXISTS')
     if (error.status === 400) return authError('INVALID_CREDENTIALS')
@@ -140,11 +198,15 @@ const authErrorFor = (error: { name?: string; message: string; status?: number; 
     return authError('AUTH_FAILED')
 }
 
-/** Signs in with email and password */
-export async function signIn({ login, password }: SignInInput) {
+/**
+ * Signs in with email and password. For someone with two-factor sign-in the session can't reach the app yet:
+ * `twoFactor` tells the page to ask for the code (POST /api/auth/two-factor).
+ */
+export async function signIn({ login, password }: SignInInput): Promise<SignInResult> {
     const supabase = await createUserClient()
-    const { error } = await supabase.auth.signInWithPassword({ email: login, password })
+    const { data, error } = await supabase.auth.signInWithPassword({ email: login, password })
     if (error) throw authErrorFor(error)
+    return { twoFactor: await hasTwoFactor(data.user.id) }
 }
 
 /** Where email links land; `next` is where to go after the link is verified */
@@ -201,12 +263,16 @@ export async function requestPasswordReset({ email }: EmailOnlyInput, origin: st
     if (error) console.warn('[auth] reset', error.code ?? error.message)
 }
 
-/** Sets a new password for the signed-in user (after following a reset link, which signs them in). */
+/**
+ * Sets a new password for the signed-in user (after following a reset link, which signs them in). Someone
+ * with two-factor sign-in enters their code first: an emailed link alone can't change the password.
+ */
 export async function updatePassword({ password }: ResetPasswordInput) {
-    const supabase = await createUserClient()
-    const { data } = await supabase.auth.getClaims()
+    const state = await getAuthState()
     // A 400 (not 401) so the browser shows the message instead of redirecting to sign-in
-    if (!data?.claims?.sub) throw authError('RESET_SESSION_MISSING')
+    if (state.status === 'twoFactorRequired') throw authError('TWO_FACTOR_REQUIRED')
+    if (state.status === 'signedOut') throw authError('RESET_SESSION_MISSING')
+    const supabase = await createUserClient()
     const { error } = await supabase.auth.updateUser({ password })
     if (error) throw authErrorFor(error)
 }
@@ -224,23 +290,21 @@ export type EmailLinkType = 'signup' | 'email' | 'recovery' | 'email_change' | '
  * Completes an email link and signs the person in. Our email templates send `token_hash` + `type`,
  * which works on any device (someone can sign up on a laptop and confirm on a phone). Supabase's
  * default templates send a PKCE `code`, which only works in the browser that started — both are handled.
+ * `twoFactor`: the person still owes the code from their authenticator app (an email link is one factor).
  */
 export async function verifyEmailLink(params: {
     code?: string | null
     tokenHash?: string | null
     type?: string | null
-}) {
+}): Promise<{ ok: boolean; twoFactor: boolean }> {
     const supabase = await createUserClient()
-    if (params.tokenHash && params.type) {
-        const { error } = await supabase.auth.verifyOtp({
-            token_hash: params.tokenHash,
-            type: params.type as EmailLinkType,
-        })
-        return !error
-    }
-    if (params.code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(params.code)
-        return !error
-    }
-    return false
+    const result =
+        params.tokenHash && params.type
+            ? await supabase.auth.verifyOtp({ token_hash: params.tokenHash, type: params.type as EmailLinkType })
+            : params.code
+              ? await supabase.auth.exchangeCodeForSession(params.code)
+              : null
+    const userId = result && !result.error ? result.data.user?.id : undefined
+    if (!userId) return { ok: false, twoFactor: false }
+    return { ok: true, twoFactor: await hasTwoFactor(userId) }
 }

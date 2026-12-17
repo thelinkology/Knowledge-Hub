@@ -2,8 +2,9 @@ import 'server-only'
 import { supabaseAdmin } from '@/server/data/supabase/admin'
 import { check, unwrap, unwrapMaybe } from '@/server/data/supabase/errors'
 import { recordAudit } from '@/server/actions/audit'
-import { sendSignInLink } from '@/server/actions/auth'
+import { hasTwoFactor, sendSignInLink } from '@/server/actions/auth'
 import { assertClientsExist } from '@/server/actions/clients'
+import { assertTwoFactorOn, isTwoFactorOn } from '@/server/security/twoFactor'
 import { ConflictError, DataError, NotFoundError } from '@/@types/errors'
 import { ROLES, TEAM_ROLES, type Role } from '@/@types/auth/Roles'
 import type { SessionUser } from '@/@types/auth/SessionUser'
@@ -58,6 +59,7 @@ export async function getUsers({ q, role, status, page }: UsersQuery): Promise<C
             createdAt: new Date(row.created_at),
             lastSignInAt: row.last_sign_in_at ? new Date(row.last_sign_in_at) : null,
             status: row.last_sign_in_at ? 'active' : 'invited',
+            twoFactorEnabled: row.two_factor_enabled,
         })),
     }
 }
@@ -196,6 +198,7 @@ export async function inviteUser(admin: SessionUser, input: InviteUserInput, ori
         createdAt: new Date(),
         lastSignInAt: null,
         status: 'invited',
+        twoFactorEnabled: false,
     }
 }
 
@@ -254,6 +257,41 @@ export async function sendUserSignInLink(admin: SessionUser, userId: string, ori
     return { email: profile.email }
 }
 
+/**
+ * Resets someone's two-factor sign-in (a lost or replaced phone): removes their authenticator app, so they sign
+ * in with their password alone and can set it up again on My profile. Supabase also ends all their sessions.
+ * Your own is turned off on My profile instead (with a current code).
+ */
+export async function resetUserTwoFactor(admin: SessionUser, userId: string) {
+    assertTwoFactorOn()
+    if (userId === admin.id)
+        throw new ConflictError('To turn off your own two-factor sign-in, use My profile.', 'OWN_ACCOUNT')
+    const db = supabaseAdmin()
+    const profile = unwrapMaybe(
+        await db.from('profiles').select('id, email, display_name').eq('id', userId).maybeSingle(),
+        'find the user',
+    )
+    if (!profile) throw new NotFoundError('That user doesn’t exist.', 'USER_NOT_FOUND')
+    const { data, error } = await db.auth.admin.mfa.listFactors({ userId })
+    if (error) {
+        console.error('[users] list factors', error.code ?? error.message)
+        throw new DataError('Couldn’t reset two-factor sign-in. Please try again.', 'RESET_TWO_FACTOR_FAILED')
+    }
+    if (!data.factors.length)
+        throw new ConflictError(`${profile.display_name} doesn’t have two-factor sign-in turned on.`, 'TWO_FACTOR_OFF')
+    for (const factor of data.factors) {
+        const { error: deleteError } = await db.auth.admin.mfa.deleteFactor({ id: factor.id, userId })
+        if (deleteError) {
+            console.error('[users] delete factor', deleteError.code ?? deleteError.message)
+            throw new DataError('Couldn’t reset two-factor sign-in. Please try again.', 'RESET_TWO_FACTOR_FAILED')
+        }
+    }
+    await recordAudit(admin.id, 'user.two_factor_reset', 'user', userId, {
+        name: profile.display_name,
+        email: profile.email,
+    })
+}
+
 /** Removes the account (and, by cascade, its profile). Content they wrote stays, without an author. */
 export async function deleteUserAccount(admin: SessionUser, userId: string) {
     if (userId === admin.id)
@@ -275,11 +313,18 @@ export async function deleteUserAccount(admin: SessionUser, userId: string) {
 // ── The signed-in user's own profile ──────────────────────────────────────────────────────────────
 
 export async function getMyProfile(user: SessionUser): Promise<MyProfile> {
-    const profile = unwrap(
-        await supabaseAdmin().from('profiles').select('display_name, email, role').eq('id', user.id).single(),
-        'load your profile',
-    )
-    return { displayName: profile.display_name, email: profile.email, role: profile.role }
+    const [result, twoFactorEnabled] = await Promise.all([
+        supabaseAdmin().from('profiles').select('display_name, email, role').eq('id', user.id).single(),
+        hasTwoFactor(user.id),
+    ])
+    const profile = unwrap(result, 'load your profile')
+    return {
+        displayName: profile.display_name,
+        email: profile.email,
+        role: profile.role,
+        twoFactorAvailable: isTwoFactorOn(),
+        twoFactorEnabled,
+    }
 }
 
 export async function updateProfile(user: SessionUser, input: UpdateProfileInput): Promise<MyProfile> {

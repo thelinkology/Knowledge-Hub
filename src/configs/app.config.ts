@@ -8,6 +8,8 @@ export const portalTagline = 'Find it. Reuse it. Deliver it.'
 export const signInPath = '/login'
 export const forgotPasswordPath = '/forgot-password'
 export const resetPasswordPath = '/reset-password'
+/** The sign-in's second step: the code from an authenticator app (two-factor sign-in) */
+export const twoFactorPath = '/two-factor'
 export const privacyPath = '/privacy'
 export const privacyPolicyUrl = privacyPath
 export const termsOfUseUrl = `${privacyPath}#terms`

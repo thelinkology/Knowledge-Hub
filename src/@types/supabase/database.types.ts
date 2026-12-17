@@ -2382,6 +2382,10 @@ export type Database = {
                     other_minutes: number
                 }[]
             }
+            has_two_factor: {
+                Args: { p_user: string }
+                Returns: boolean
+            }
             hit_rate_limit: {
                 Args: { p_key: string; p_window_seconds: number; p_max: number }
                 Returns: Json
@@ -2431,6 +2435,7 @@ export type Database = {
                     role: Database['public']['Enums']['app_role']
                     created_at: string
                     last_sign_in_at: string
+                    two_factor_enabled: boolean
                     total: number
                 }[]
             }

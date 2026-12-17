@@ -10,6 +10,7 @@ import Input from '@/components/ui/Input'
 import { Form, FormItem } from '@/components/ui/Form'
 import PasswordInput from './PasswordInput'
 import CheckEmailPanel from './CheckEmailPanel'
+import TwoFactorSignInCard from './TwoFactorSignInCard'
 import { EmailIcon, SignInIcon } from '@/configs/icons.config'
 import { forgotPasswordPath, homePath } from '@/configs/app.config'
 import { authMessages } from '@/configs/authMessages.config'
@@ -42,6 +43,8 @@ export default function SignInCard({ returnTo, notice }: SignInCardProps) {
     const [resendFor, setResendFor] = useState<string | null>(null)
     const [linkSentTo, setLinkSentTo] = useState<string | null>(null)
     const [sendingLink, setSendingLink] = useState(false)
+    /** The password was right; the code from their authenticator app comes next */
+    const [needsCode, setNeedsCode] = useState(false)
     const form = useForm<SignInInput>({
         resolver: zodResolver(SignInSchema),
         defaultValues: { login: '', password: '' },
@@ -79,7 +82,11 @@ export default function SignInCard({ returnTo, notice }: SignInCardProps) {
     const onValid = async (input: SignInInput) => {
         setError(null)
         try {
-            await apiSignIn(input)
+            const { twoFactor } = await apiSignIn(input)
+            if (twoFactor) {
+                setNeedsCode(true)
+                return
+            }
             // Full navigation so the server renders the app with the new session cookie
             window.location.assign(safeReturnTo(returnTo))
         } catch (e) {
@@ -88,6 +95,7 @@ export default function SignInCard({ returnTo, notice }: SignInCardProps) {
     }
 
     if (resendFor) return <CheckEmailPanel email={resendFor} />
+    if (needsCode) return <TwoFactorSignInCard returnTo={returnTo} />
 
     return (
         <>

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { requirePagePermission } from '@/server/actions/auth'
+import { isTwoFactorOn } from '@/server/security/twoFactor'
 import UsersSWRProvider from '@/components/admin/users/UsersSWRProvider'
 import UsersClientPage from '@/components/admin/users/UsersClientPage'
 
@@ -9,7 +10,7 @@ export default async function UsersPage() {
     await requirePagePermission('users.manage')
     return (
         <UsersSWRProvider>
-            <UsersClientPage />
+            <UsersClientPage twoFactorAvailable={isTwoFactorOn()} />
         </UsersSWRProvider>
     )
 }

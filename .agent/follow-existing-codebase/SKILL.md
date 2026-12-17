@@ -134,6 +134,14 @@ Roles: `viewer` (shown as **Client**: client accounts), `editor`, `admin`, `appr
 10. **Abuse-prone routes are rate-limited** with `enforceRateLimit` (database-backed, hashed keys, fail-open).
     Unexpected errors go through `reportError`. New outside origins must be added to the CSP in `next.config.ts`.
 11. Client data is business-confidential: never send it to third parties; never log bodies of articles/intakes. The one approved exception (2026-12-10) is the Chat page, which sends what its tools read to the Anthropic API (`server/integrations/claude.ts`); add no other destination without the owner's say-so.
+12. **Two-factor sign-in** (every role, optional per person; the whole feature only while `TWO_FACTOR_ENABLED=true`,
+    `isTwoFactorOn()` in `server/security/twoFactor.ts` — off: `hasTwoFactor` is false, the actions 404 and the UI hides it): an authenticator app as Supabase Auth's TOTP factor, turned
+    on / off on My profile (off needs a current code), reset by administrators (`users.manage`, not your own; Supabase
+    signs the person out everywhere; audited). `getAuthState()` is the one gate: a password-only (`aal1`) session of
+    someone with a verified factor (`has_two_factor`, read from the database — never from the session cookie's user
+    object) is `twoFactorRequired`, so `getCurrentUser` is null for it, pages send it to `/two-factor`, and every API
+    route answers 401. Email links (sign-in, password reset) are one factor: they go through `/two-factor` too.
+    Personal API keys are separate credentials and aren't asked for a code.
 
 ---
 
@@ -148,7 +156,7 @@ src/
 ├── @types/            → Types, zod schemas, *Options maps, one folder per entity; supabase/database.types.ts (generated)
 ├── app/
 │   ├── layout.tsx     → html/body, fonts, theme cookie, EmotionRegistry, ThemeProvider, SWRAppConfig
-│   ├── (auth)/        → login, password reset (public); welcome/ → public home page for signed-out visitors
+│   ├── (auth)/        → login, two-factor (the code step), password reset (public); welcome/ → public home page for signed-out visitors
 │   ├── (portal)/      → app shell (PostLoginLayout); page.tsx files are server components; loading.tsx → PageSkeleton
 │   ├── api/<route>/route.ts → validate (zod) → server action → response
 │   ├── api/v1/        → the agent API (API-key auth, published content only)

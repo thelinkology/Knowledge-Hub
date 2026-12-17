@@ -5,8 +5,9 @@ import { PGlite } from '@electric-sql/pglite'
 const MIGRATIONS_DIR = join(__dirname, '..', '..', 'supabase', 'migrations')
 
 /**
- * The parts of Supabase the migrations rely on: the API roles, `auth.users`, `auth.uid()` (which reads the
- * JWT subject the way Supabase does, from `request.jwt.claim.sub`) and the storage buckets table.
+ * The parts of Supabase the migrations rely on: the API roles, `auth.users`, `auth.mfa_factors` (two-factor
+ * sign-in's authenticator apps), `auth.uid()` (which reads the JWT subject the way Supabase does, from
+ * `request.jwt.claim.sub`) and the storage buckets table.
  */
 const SUPABASE_SHIM = `
     do $$ begin
@@ -22,6 +23,13 @@ const SUPABASE_SHIM = `
         email text,
         raw_user_meta_data jsonb not null default '{}',
         last_sign_in_at timestamptz
+    );
+    create table auth.mfa_factors (
+        id uuid primary key default gen_random_uuid(),
+        user_id uuid not null references auth.users (id) on delete cascade,
+        factor_type text not null default 'totp',
+        status text not null default 'unverified',
+        friendly_name text
     );
     create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
