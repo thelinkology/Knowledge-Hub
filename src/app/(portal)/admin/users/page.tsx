@@ -10,7 +10,7 @@ export default async function UsersPage() {
     await requirePagePermission('users.manage')
     return (
         <UsersSWRProvider>
-            <UsersClientPage twoFactorRequired={isTwoFactorRequired()} />
+            <UsersClientPage twoFactorRequiredForAll={isTwoFactorRequired()} />
         </UsersSWRProvider>
     )
 }

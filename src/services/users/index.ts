@@ -6,6 +6,7 @@ import type {
     InviteUserInput,
     MyProfile,
     SetRoleInput,
+    SetTwoFactorRequiredInput,
     SetUserClientsInput,
     UpdateProfileInput,
     UserAccount,
@@ -81,6 +82,10 @@ export const apiSetUserClients = (userId: string, input: SetUserClientsInput) =>
 
 export const apiSendUserSignInLink = (userId: string) =>
     api.fetchJson<{ email: string }>({ method: 'post', url: `/admin/users/${userId}/sign-in-link` })
+
+/** Requires (or stops requiring) two-factor sign-in of one account */
+export const apiSetUserTwoFactorRequired = (userId: string, input: SetTwoFactorRequiredInput) =>
+    api.fetchJson<void>({ method: 'put', url: `/admin/users/${userId}/two-factor`, data: input })
 
 /** Removes someone's authenticator app (a lost phone): they sign in with their password and set it up again */
 export const apiResetUserTwoFactor = (userId: string) =>

@@ -15,6 +15,8 @@ export interface UserAccount {
     status: AccountStatus
     /** Signs in with a code from an authenticator app as well as their password */
     twoFactorEnabled: boolean
+    /** An administrator requires two-factor sign-in of this account (TWO_FACTOR_ENABLED may require it of all) */
+    twoFactorRequired: boolean
 }
 
 /** active: has signed in at least once · invited: the account exists but its owner never signed in */
@@ -58,6 +60,10 @@ export type UsersQuery = z.infer<typeof UsersQuerySchema>
 export const SetRoleSchema = z.object({ role: z.enum(ROLES) })
 export type SetRoleInput = z.infer<typeof SetRoleSchema>
 
+/** PUT /api/admin/users/[userId]/two-factor — require (or stop requiring) two-factor sign-in of the account */
+export const SetTwoFactorRequiredSchema = z.object({ required: z.boolean() })
+export type SetTwoFactorRequiredInput = z.infer<typeof SetTwoFactorRequiredSchema>
+
 /** PUT /api/admin/users/[userId]/clients — replaces the person's clients */
 export const SetUserClientsSchema = z.object({ clientIds: ClientIdsSchema })
 export type SetUserClientsInput = z.infer<typeof SetUserClientsSchema>
@@ -95,7 +101,7 @@ export interface MyProfile {
     displayName: string
     email: string
     role: Role
-    /** The hub requires two-factor sign-in for everyone (TWO_FACTOR_ENABLED): it can't be turned off */
+    /** Two-factor sign-in is required of you (for everyone, or your account by an administrator): it can't be turned off */
     twoFactorRequired: boolean
     /** Two-factor sign-in is on (an authenticator app) */
     twoFactorEnabled: boolean

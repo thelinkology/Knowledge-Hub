@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { asUser, createTestDb, createUser, type TestDb } from './testDb'
 
 /*
- * Migration 20261217000100_two_factor: has_two_factor (does a password-only session need the code?) and
- * list_user_accounts' two_factor_enabled. Only a verified authenticator app (TOTP) counts; only the server
- * (service role) may ask.
+ * Migrations 20261217000100_two_factor and 20261217000200_two_factor_required: has_two_factor (does a
+ * password-only session need the code?), the per-account requirement, and list_user_accounts' two_factor_enabled
+ * and two_factor_required. Only a verified authenticator app (TOTP) counts; only the server (service role) may ask
+ * or change.
  */
 
 let db: TestDb
@@ -56,15 +57,42 @@ describe('has_two_factor', () => {
     })
 })
 
+describe('two_factor_required', () => {
+    it('is off for new accounts', async () => {
+        const { rows } = await db.query<{ two_factor_required: boolean }>(
+            `select two_factor_required from public.profiles where id = $1`,
+            [vic],
+        )
+        expect(rows[0].two_factor_required).toBe(false)
+    })
+
+    it('can’t be switched off by the person it applies to (no browser writes)', async () => {
+        await db.query(`update public.profiles set two_factor_required = true where id = $1`, [eve])
+        await asUser(db, eve, () =>
+            db.query(`update public.profiles set two_factor_required = false where id = $1`, [eve]),
+        ).catch(() => undefined)
+        const { rows } = await db.query<{ two_factor_required: boolean }>(
+            `select two_factor_required from public.profiles where id = $1`,
+            [eve],
+        )
+        expect(rows[0].two_factor_required).toBe(true)
+    })
+})
+
 describe('list_user_accounts', () => {
-    it('says who has two-factor sign-in on', async () => {
-        const { rows } = await db.query<{ display_name: string; two_factor_enabled: boolean }>(
-            `select display_name, two_factor_enabled from public.list_user_accounts(null, null, null, 0, 25)`,
+    it('says who has two-factor sign-in on, and who must', async () => {
+        const { rows } = await db.query<{
+            display_name: string
+            two_factor_enabled: boolean
+            two_factor_required: boolean
+        }>(
+            `select display_name, two_factor_enabled, two_factor_required
+             from public.list_user_accounts(null, null, null, 0, 25)`,
         )
         expect(rows).toEqual([
-            { display_name: 'Ada Admin', two_factor_enabled: true },
-            { display_name: 'Eve Editor', two_factor_enabled: false },
-            { display_name: 'Vic Viewer', two_factor_enabled: false },
+            { display_name: 'Ada Admin', two_factor_enabled: true, two_factor_required: false },
+            { display_name: 'Eve Editor', two_factor_enabled: false, two_factor_required: true },
+            { display_name: 'Vic Viewer', two_factor_enabled: false, two_factor_required: false },
         ])
     })
 

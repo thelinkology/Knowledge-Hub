@@ -15,6 +15,7 @@ import type {
     PersonOption,
     RoleSummary,
     SetRoleInput,
+    SetTwoFactorRequiredInput,
     SetUserClientsInput,
     UpdateProfileInput,
     UserAccount,
@@ -60,6 +61,7 @@ export async function getUsers({ q, role, status, page }: UsersQuery): Promise<C
             lastSignInAt: row.last_sign_in_at ? new Date(row.last_sign_in_at) : null,
             status: row.last_sign_in_at ? 'active' : 'invited',
             twoFactorEnabled: row.two_factor_enabled,
+            twoFactorRequired: row.two_factor_required,
         })),
     }
 }
@@ -199,6 +201,7 @@ export async function inviteUser(admin: SessionUser, input: InviteUserInput, ori
         lastSignInAt: null,
         status: 'invited',
         twoFactorEnabled: false,
+        twoFactorRequired: false,
     }
 }
 
@@ -292,6 +295,41 @@ export async function resetUserTwoFactor(admin: SessionUser, userId: string) {
     })
 }
 
+/**
+ * Requires (or stops requiring) two-factor sign-in of one account. Required: at their next page or sign-in, someone
+ * without an authenticator app sets one up before going on, and they can't turn it off. Not your own (like your
+ * role): another administrator decides. TWO_FACTOR_ENABLED=true requires it of everyone anyway.
+ */
+export async function setUserTwoFactorRequired(
+    admin: SessionUser,
+    userId: string,
+    { required }: SetTwoFactorRequiredInput,
+) {
+    if (userId === admin.id)
+        throw new ConflictError(
+            'You can’t change whether two-factor sign-in is required for your own account. Ask another administrator.',
+            'OWN_ACCOUNT',
+        )
+    const db = supabaseAdmin()
+    const profile = unwrapMaybe(
+        await db.from('profiles').select('id, email, display_name, two_factor_required').eq('id', userId).maybeSingle(),
+        'find the user',
+    )
+    if (!profile) throw new NotFoundError('That user doesn’t exist.', 'USER_NOT_FOUND')
+    if (profile.two_factor_required === required) return
+    check(
+        await db.from('profiles').update({ two_factor_required: required }).eq('id', userId),
+        'change the two-factor requirement',
+    )
+    await recordAudit(
+        admin.id,
+        required ? 'user.two_factor_required' : 'user.two_factor_not_required',
+        'user',
+        userId,
+        { name: profile.display_name, email: profile.email },
+    )
+}
+
 /** Removes the account (and, by cascade, its profile). Content they wrote stays, without an author. */
 export async function deleteUserAccount(admin: SessionUser, userId: string) {
     if (userId === admin.id)
@@ -314,7 +352,11 @@ export async function deleteUserAccount(admin: SessionUser, userId: string) {
 
 export async function getMyProfile(user: SessionUser): Promise<MyProfile> {
     const [result, twoFactorEnabled] = await Promise.all([
-        supabaseAdmin().from('profiles').select('display_name, email, role').eq('id', user.id).single(),
+        supabaseAdmin()
+            .from('profiles')
+            .select('display_name, email, role, two_factor_required')
+            .eq('id', user.id)
+            .single(),
         hasTwoFactor(user.id),
     ])
     const profile = unwrap(result, 'load your profile')
@@ -322,7 +364,7 @@ export async function getMyProfile(user: SessionUser): Promise<MyProfile> {
         displayName: profile.display_name,
         email: profile.email,
         role: profile.role,
-        twoFactorRequired: isTwoFactorRequired(),
+        twoFactorRequired: isTwoFactorRequired() || profile.two_factor_required,
         twoFactorEnabled,
     }
 }

@@ -26,7 +26,7 @@ import { needsFactorLookup, twoFactorStep } from '@/utils/twoFactor'
 /**
  * Where the visitor stands: signed out; past the password (or email link) but with two-factor sign-in still to
  * do — the code from their authenticator app (`step: 'code'`), or setting one up because the hub requires it
- * (`step: 'setup'`, TWO_FACTOR_ENABLED); or signed in. Only `signedIn` reaches the app: pages send
+ * (`step: 'setup'`: TWO_FACTOR_ENABLED, or an administrator requires it of this account); or signed in. Only `signedIn` reaches the app: pages send
  * `twoFactorRequired` to /two-factor, and every API route but the two-factor ones treats it as signed out.
  */
 export type AuthState =
@@ -46,10 +46,23 @@ export async function hasTwoFactor(userId: string) {
 }
 
 /**
+ * Whether this person must use two-factor sign-in: everyone must when TWO_FACTOR_ENABLED is on; otherwise those
+ * an administrator requires it of (`profiles.two_factor_required`, Users & roles)
+ */
+export async function isTwoFactorRequiredFor(userId: string) {
+    if (isTwoFactorRequired()) return true
+    const profile = unwrap(
+        await supabaseAdmin().from('profiles').select('two_factor_required').eq('id', userId).maybeSingle(),
+        'check your two-factor sign-in',
+    )
+    return !!profile?.two_factor_required
+}
+
+/**
  * The visitor's sign-in state. Verifies the session token (getClaims checks the JWT signature) and reads the
  * role from the database — never from anything the browser sends. A session that has passed the code says so
- * in its token (`aal2`); a password-only one (`aal1`) is enough only for people without two-factor sign-in, and
- * only while the hub doesn't require it. Cached per request.
+ * in its token (`aal2`); a password-only one (`aal1`) is enough only for people without two-factor sign-in who
+ * aren't required to use it (TWO_FACTOR_ENABLED, or their account's `two_factor_required`). Cached per request.
  */
 export const getAuthState = cache(async (): Promise<AuthState> => {
     if (!isSupabaseConfigured()) return SIGNED_OUT
@@ -58,20 +71,23 @@ export const getAuthState = cache(async (): Promise<AuthState> => {
     const userId = claims?.claims?.sub
     if (!userId) return SIGNED_OUT
     const passedCode = claims.claims.aal === 'aal2'
-    const required = isTwoFactorRequired()
+    const requiredForAll = isTwoFactorRequired()
 
     // Together: the profile with the person's clients (RLS lets everyone read their own memberships) and, unless
-    // it can't matter, whether they have an authenticator app (on a required hub, even past the code: an
+    // it can't matter, whether they have an authenticator app (when required, even past the code: an
     // administrator may have just reset it)
-    const [{ data: profile }, hasFactor] = await Promise.all([
+    const [{ data: profile }, factorLookup] = await Promise.all([
         supabase
             .from('profiles')
-            .select('id, email, display_name, role, client_members(client_id)')
+            .select('id, email, display_name, role, two_factor_required, client_members(client_id)')
             .eq('id', userId)
             .maybeSingle(),
-        needsFactorLookup({ passedCode, required }) ? hasTwoFactor(userId) : null,
+        needsFactorLookup({ passedCode, required: requiredForAll }) ? hasTwoFactor(userId) : null,
     ])
     if (!profile) return SIGNED_OUT
+    const required = requiredForAll || profile.two_factor_required
+    // Only someone past the code whose account alone requires it is looked up afterwards
+    const hasFactor = factorLookup ?? (needsFactorLookup({ passedCode, required }) ? await hasTwoFactor(userId) : null)
     const step = twoFactorStep({ hasFactor, passedCode, required })
     if (step !== 'none') return { status: 'twoFactorRequired', step, userId }
 
@@ -203,10 +219,11 @@ export const authErrorFor = (error: { name?: string; message: string; status?: n
 
 /**
  * What a session just made (a password, an email link: one factor) still owes: nothing, the code, or setting up
- * an authenticator app (required hub)
+ * an authenticator app (required for everyone, or for this account)
  */
 async function stepAfterSignIn(userId: string) {
-    return twoFactorStep({ hasFactor: await hasTwoFactor(userId), passedCode: false, required: isTwoFactorRequired() })
+    const [hasFactor, required] = await Promise.all([hasTwoFactor(userId), isTwoFactorRequiredFor(userId)])
+    return twoFactorStep({ hasFactor, passedCode: false, required })
 }
 
 /**

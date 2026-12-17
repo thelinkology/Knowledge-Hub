@@ -1,7 +1,7 @@
 import 'server-only'
 import { createUserClient, type UserSupabaseClient } from '@/server/data/supabase/server'
 import { recordAudit } from '@/server/actions/audit'
-import { authError, authErrorFor, getAuthState } from '@/server/actions/auth'
+import { authError, authErrorFor, getAuthState, isTwoFactorRequiredFor } from '@/server/actions/auth'
 import { enforceRateLimit } from '@/server/security/rateLimit'
 import { isTwoFactorRequired } from '@/server/security/twoFactor'
 import { ConflictError } from '@/@types/errors'
@@ -12,8 +12,9 @@ import { portalName } from '@/configs/app.config'
 /*
  * Two-factor sign-in, for every role: an authenticator app (TOTP) as Supabase Auth's MFA factor. Everything
  * here acts through the person's own session, so Supabase itself makes sure a factor is theirs; passing a code
- * raises the session to aal2, which getAuthState reads from the verified token. Optional unless the hub requires
- * it (TWO_FACTOR_ENABLED): then people without an app set one up during sign-in, and nobody can turn theirs off.
+ * raises the session to aal2, which getAuthState reads from the verified token. Optional unless required — for
+ * everyone (TWO_FACTOR_ENABLED) or for one account (an administrator's toggle on Users & roles): then people
+ * without an app set one up during sign-in, and can't turn theirs off.
  * Administrators remove someone's factors with resetUserTwoFactor (actions/users).
  */
 
@@ -55,8 +56,8 @@ export async function verifySignInCode({ code }: TwoFactorCodeInput) {
 }
 
 /**
- * For /api/auth/two-factor/setup: the person the hub is sending to set up an app during sign-in (required hub,
- * no app yet). Anyone else is refused with a 400 the page can explain.
+ * For /api/auth/two-factor/setup: the person being sent to set up an app during sign-in (required of them, no
+ * app yet). Anyone else is refused with a 400 the page can explain.
  */
 export async function requireSetupDuringSignIn(): Promise<string> {
     const state = await getAuthState()
@@ -92,19 +93,21 @@ export async function confirmTwoFactorSetup(enroller: Enroller, { factorId, code
     await checkCode(supabase, factorId, code)
     await recordAudit(enroller, 'user.two_factor_enabled', 'user', enrollerId(enroller), {
         ...(typeof enroller === 'string' ? {} : { name: enroller.name }),
-        required: isTwoFactorRequired(),
+        required: await isTwoFactorRequiredFor(enrollerId(enroller)),
     })
 }
 
 /**
  * Turns two-factor sign-in off, with a current code: a session left open on a shared computer isn't enough.
- * Not while the hub requires it (an administrator resets a lost phone instead).
+ * Not while it's required of them (an administrator resets a lost phone instead).
  */
 export async function turnOffTwoFactor(user: SessionUser, { code }: TwoFactorCodeInput) {
-    if (isTwoFactorRequired())
+    if (await isTwoFactorRequiredFor(user.id))
         throw new ConflictError(
-            'Two-factor sign-in is required for everyone here, so it can’t be turned off. Lost your phone? Ask an administrator to reset it.',
-            'TWO_FACTOR_REQUIRED_BY_HUB',
+            isTwoFactorRequired()
+                ? 'Two-factor sign-in is required for everyone here, so it can’t be turned off. Lost your phone? Ask an administrator to reset it.'
+                : 'An administrator requires two-factor sign-in for your account, so it can’t be turned off. Lost your phone? Ask an administrator to reset it.',
+            'TWO_FACTOR_REQUIRED',
         )
     await enforceRateLimit('twoFactorPerUser', user.id)
     const supabase = await createUserClient()

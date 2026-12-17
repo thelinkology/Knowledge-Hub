@@ -135,9 +135,10 @@ Roles: `viewer` (shown as **Client**: client accounts), `editor`, `admin`, `appr
     Unexpected errors go through `reportError`. New outside origins must be added to the CSP in `next.config.ts`.
 11. Client data is business-confidential: never send it to third parties; never log bodies of articles/intakes. The one approved exception (2026-12-10) is the Chat page, which sends what its tools read to the Anthropic API (`server/integrations/claude.ts`); add no other destination without the owner's say-so.
 12. **Two-factor sign-in** (every role): an authenticator app as Supabase Auth's TOTP factor, set up on My profile →
-    Security. Optional by default; `TWO_FACTOR_ENABLED=true` (`isTwoFactorRequired()`, `server/security/twoFactor.ts`)
-    requires it for everyone: no app yet → set one up during sign-in (`/api/auth/two-factor/setup`), and nobody can
-    turn theirs off. Administrators reset a lost phone (`users.manage`, not your own; Supabase signs the person out
+    Security. Optional by default; required for one account when an administrator switches on its "Required" toggle
+    (`profiles.two_factor_required`), and for everyone with `TWO_FACTOR_ENABLED=true` (`isTwoFactorRequired()`,
+    `server/security/twoFactor.ts`; `isTwoFactorRequiredFor(user)` = either). Required + no app yet → set one up
+    before going on (`/api/auth/two-factor/setup`), and it can't be turned off. Administrators reset a lost phone (`users.manage`, not your own; Supabase signs the person out
     everywhere; audited). `getAuthState()` is the one gate, deciding with `utils/twoFactor` `twoFactorStep`: a
     session owing the code (`aal1` + a verified factor from `has_two_factor`, read from the database — never from the
     session cookie's user object) or a set-up is `twoFactorRequired` (`step` `code` / `setup`), so `getCurrentUser` is

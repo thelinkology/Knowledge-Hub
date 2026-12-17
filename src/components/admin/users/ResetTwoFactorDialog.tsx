@@ -8,7 +8,7 @@ import type { UserAccount } from '@/@types/users/UserAccount'
 
 interface ResetTwoFactorDialogProps {
     user: UserAccount | null
-    /** The hub requires two-factor sign-in (TWO_FACTOR_ENABLED): they set up a new app at their next sign-in */
+    /** Two-factor sign-in is required of them (everyone, or this account): they set up a new app at their next sign-in */
     required: boolean
     onClose: () => void
     onReset: () => void

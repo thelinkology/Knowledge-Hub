@@ -2124,6 +2124,7 @@ export type Database = {
                     role: Database['public']['Enums']['app_role']
                     created_at: string
                     updated_at: string
+                    two_factor_required: boolean
                 }
                 Insert: {
                     id: string
@@ -2132,6 +2133,7 @@ export type Database = {
                     role?: Database['public']['Enums']['app_role']
                     created_at?: string
                     updated_at?: string
+                    two_factor_required?: boolean
                 }
                 Update: {
                     id?: string
@@ -2140,6 +2142,7 @@ export type Database = {
                     role?: Database['public']['Enums']['app_role']
                     created_at?: string
                     updated_at?: string
+                    two_factor_required?: boolean
                 }
                 Relationships: []
             }
@@ -2436,6 +2439,7 @@ export type Database = {
                     created_at: string
                     last_sign_in_at: string
                     two_factor_enabled: boolean
+                    two_factor_required: boolean
                     total: number
                 }[]
             }

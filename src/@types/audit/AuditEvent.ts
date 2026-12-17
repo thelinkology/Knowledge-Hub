@@ -28,6 +28,8 @@ export const auditActionLabel: Record<string, string> = {
     'user.two_factor_enabled': 'Turned on two-factor sign-in',
     'user.two_factor_disabled': 'Turned off two-factor sign-in',
     'user.two_factor_reset': 'Reset someone’s two-factor sign-in',
+    'user.two_factor_required': 'Required two-factor sign-in for someone',
+    'user.two_factor_not_required': 'Stopped requiring two-factor sign-in for someone',
     'client.created': 'Created a client',
     'client.deleted': 'Deleted a client',
     'hour_bucket.added': 'Added hours to a client’s bucket',

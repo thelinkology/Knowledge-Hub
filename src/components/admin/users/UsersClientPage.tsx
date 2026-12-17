@@ -18,6 +18,7 @@ import ChangeRoleDialog from './ChangeRoleDialog'
 import DeleteAccountDialog from './DeleteAccountDialog'
 import InviteUserDialog from './InviteUserDialog'
 import ResetTwoFactorDialog from './ResetTwoFactorDialog'
+import TwoFactorCell from './TwoFactorCell'
 import UserClientsDialog from './UserClientsDialog'
 import RoleCards from './RoleCards'
 import {
@@ -93,10 +94,10 @@ function UserSearch() {
 
 /**
  * Administrators: invite people, change roles, reset two-factor sign-in and remove accounts. Every change is
- * audited. `twoFactorRequired`: the hub requires two-factor sign-in for everyone (TWO_FACTOR_ENABLED), so an
- * account without an authenticator app hasn't finished setting up.
+ * audited. Two-factor sign-in can be required per account (the toggle); `twoFactorRequiredForAll`: the hub
+ * requires it of everyone (TWO_FACTOR_ENABLED), so every toggle is locked on.
  */
-export default function UsersClientPage({ twoFactorRequired }: { twoFactorRequired: boolean }) {
+export default function UsersClientPage({ twoFactorRequiredForAll }: { twoFactorRequiredForAll: boolean }) {
     usePageBreadcrumbs([{ label: 'Home', href: homePath }, { label: 'Users & roles' }])
     const { user: me } = useSession()
     const data = useUsersStore((s) => s.data)
@@ -295,19 +296,12 @@ export default function UsersClientPage({ twoFactorRequired }: { twoFactorRequir
                                                         )}
                                                     </Td>
                                                     <Td className="whitespace-nowrap">
-                                                        {account.twoFactorEnabled ? (
-                                                            <Tag className="border-transparent bg-success-subtle text-success">
-                                                                On
-                                                            </Tag>
-                                                        ) : twoFactorRequired ? (
-                                                            <Tooltip title="Required here: they’ll be asked to set it up at their next sign-in">
-                                                                <Tag className="border-transparent bg-gold-subtle text-gold">
-                                                                    Not set up yet
-                                                                </Tag>
-                                                            </Tooltip>
-                                                        ) : (
-                                                            <span className="text-sm text-gray-400">Off</span>
-                                                        )}
+                                                        <TwoFactorCell
+                                                            account={account}
+                                                            isMe={isMe}
+                                                            requiredForAll={twoFactorRequiredForAll}
+                                                            onChanged={() => void refresh()}
+                                                        />
                                                     </Td>
                                                     <Td>
                                                         {isMe ? (
@@ -431,7 +425,7 @@ export default function UsersClientPage({ twoFactorRequired }: { twoFactorRequir
             {editingClients && <UserClientsDialog user={editingClients} onClose={() => setEditingClients(null)} />}
             <ResetTwoFactorDialog
                 user={resettingTwoFactor}
-                required={twoFactorRequired}
+                required={twoFactorRequiredForAll || !!resettingTwoFactor?.twoFactorRequired}
                 onClose={() => setResettingTwoFactor(null)}
                 onReset={() => {
                     setResettingTwoFactor(null)
